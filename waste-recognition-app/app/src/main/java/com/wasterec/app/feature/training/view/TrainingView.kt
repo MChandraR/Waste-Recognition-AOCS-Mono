@@ -220,6 +220,17 @@ fun TrainingView(
             )
         }
 
+        val aocsMessage = trainingViewModel?.aocsStatusMessage?.value
+        if (!aocsMessage.isNullOrBlank()) {
+            Text(
+                text = aocsMessage,
+                fontSize = Typography.bodyMedium.fontSize,
+                color = ColorAsset.primaryBlue,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp, start = 12.dp, end = 12.dp)
+            )
+        }
+
 
         Spacer(Modifier.weight(1f))
 

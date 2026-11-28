@@ -87,6 +87,90 @@ class GlobalModel():
             #self.saveBackboneModel()
         return True  
 
+    @staticmethod
+    def compute_aocs_fedavg_state_dict(
+        global_state_dict: dict,
+        client_updates: list[dict],
+        eta_g: float = 1.0,
+    ) -> dict:
+        """
+        Algorithm 3 (Chen et al., TMLR 2022) — FedAvg with Optimal Client Sampling.
+
+        Untuk setiap client terpilih i in S^k:
+            Delta_y_i^k = x^k - y_{i,R}^k
+            Delta_x^k   = sum_{i in S^k} (w_i / p_i^k) * Delta_y_i^k
+            x^{k+1}     = x^k - eta_g * Delta_x^k
+
+        Args:
+            global_state_dict: state_dict model global saat ini (x^k).
+            client_updates: list of dict {
+                "state_dict": {"classifier.1.weight": Tensor, "classifier.1.bias": Tensor},
+                "client_weight": float (w_i),
+                "sampling_prob": float (p_i^k),
+            }
+            eta_g: global step size (default 1.0).
+        """
+        new_global_state_dict = {k: v.clone() for k, v in global_state_dict.items()}
+        if not client_updates:
+            return new_global_state_dict
+
+        target_keys = list(client_updates[0]["state_dict"].keys())
+        for key in target_keys:
+            x_k = new_global_state_dict[key].to("cpu", dtype=torch.float32)
+            delta_x_k = torch.zeros_like(x_k)
+
+            for entry in client_updates:
+                w_i = float(entry["client_weight"])
+                p_i = float(entry["sampling_prob"])
+                if p_i <= 0.0:
+                    continue
+                y_i = entry["state_dict"][key].to("cpu", dtype=torch.float32)
+                delta_y_i = x_k - y_i
+                delta_x_k += (w_i / p_i) * delta_y_i
+
+            new_global_state_dict[key] = x_k - float(eta_g) * delta_x_k
+
+        return new_global_state_dict
+
+    def FederatedAveragingAOCS(self, client_updates: list[dict], eta_g: float = 1.0) -> bool:
+        print(f"Memulai Federated Averaging AOCS (eta_g={eta_g}, selected={len(client_updates)})...")
+        if not client_updates:
+            print("AOCS S^k kosong: model global tidak berubah.")
+            return True
+
+        new_global_state_dict = self.compute_aocs_fedavg_state_dict(
+            global_state_dict=self.model.state_dict(),
+            client_updates=client_updates,
+            eta_g=eta_g,
+        )
+        self.model.load_state_dict(new_global_state_dict)
+        self.model.eval()
+        print("Federated Averaging AOCS selesai. Memperbarui model global...")
+
+        try:
+            loop = asyncio.get_running_loop()
+            loop.create_task(self.saveClassifierParams())
+        except RuntimeError:
+            asyncio.run(self.saveClassifierParams())
+        return True
+
+    def convertWeightsToAOCSUpdates(self, weightRecord: list[dict]) -> list[dict]:
+        updates = []
+        for weight in weightRecord:
+            weight_tensor = torch.tensor(weight["weights"], dtype=torch.float32)
+            bias_tensor = torch.tensor(weight["bias"], dtype=torch.float32)
+            updates.append(
+                {
+                    "state_dict": {
+                        "classifier.1.weight": weight_tensor,
+                        "classifier.1.bias": bias_tensor,
+                    },
+                    "client_weight": float(weight["client_weight"]),
+                    "sampling_prob": float(weight["sampling_prob"]),
+                }
+            )
+        return updates
+
     def saveTorchModel(self, object_name="models/model.pth"):
         if self.s3_service is None : 
             torch.save(self.model, f'model/model.pth')

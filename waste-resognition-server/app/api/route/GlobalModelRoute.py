@@ -10,7 +10,7 @@ from app.core.dependencies import getGlobalModelService, getTrainingSessionServi
 from app.controller.GlobalModelInfoController import GlobalModelInfoController
 from app.core.dependencies import getGlobalModelInfoService
 from app.core.dependencies import getGlobalModel
-from app.core.dependencies import getClassifierParamService, getUserService
+from app.core.dependencies import getClassifierParamService, getUserService, getAOCSService
 from app.models.GlobalModel import GlobalModel
 from app.models.WeightUpdateModel import WeightUpdateModel
 from fastapi import Depends, File, Response, UploadFile
@@ -20,6 +20,7 @@ from app.services.TrainingSessionService import TrainingSessionService
 from app.services.ModelEvaluationService import ModelEvaluationService
 from app.services.ClassifierParamService import ClassifierParamService
 from app.services.UserService import UserService
+from app.services.AOCSService import AOCSService
 
 security = HTTPBearer(auto_error=False)
 
@@ -43,8 +44,8 @@ def GlobalModelRoute(router):
         return await GlobalModelController.deleteClassifierParamById(id=id, response=response, classifierParamService = classifierParamSerivce, auth=auth)
 
     @router.post("/api/model/weights")
-    async def update_param(response : Response, data : WeightUpdateModel, globalModelService : GlobalModelService = Depends(getGlobalModelService), trainingService : TrainingSessionService = Depends(getTrainingSessionService), globalModelInfoService : GlobalModelInfoService = Depends(getGlobalModelInfoService) , userService : UserService = Depends(getUserService), globalModel : GlobalModel = Depends(getGlobalModel), auth : HTTPAuthorizationCredentials = Depends(security) ):
-        return await GlobalModelController.update_param( response,  data, globalModelService= globalModelService, trainingSessionService=trainingService, globalModelInfoService=globalModelInfoService, globalModel=globalModel, userService=userService, auth=auth)
+    async def update_param(response : Response, data : WeightUpdateModel, globalModelService : GlobalModelService = Depends(getGlobalModelService), trainingService : TrainingSessionService = Depends(getTrainingSessionService), globalModelInfoService : GlobalModelInfoService = Depends(getGlobalModelInfoService) , userService : UserService = Depends(getUserService), globalModel : GlobalModel = Depends(getGlobalModel), aocsService : AOCSService = Depends(getAOCSService), auth : HTTPAuthorizationCredentials = Depends(security) ):
+        return await GlobalModelController.update_param( response,  data, globalModelService= globalModelService, trainingSessionService=trainingService, globalModelInfoService=globalModelInfoService, globalModel=globalModel, userService=userService, auth=auth, aocsService=aocsService)
 
     @router.get("/api/model/weights")
     async def get_weights(response : Response , globalModelService = Depends(getGlobalModelService), auth : HTTPAuthorizationCredentials = Depends(security)):
@@ -55,8 +56,8 @@ def GlobalModelRoute(router):
         return await GlobalModelController.deleteGlobalModelWeight(id=id, response=response, globalModelService=globalModelService, auth=auth)
 
     @router.get("/api/model/update")
-    async def update_global_model(response : Response, globalModelService : GlobalModelService = Depends( getGlobalModelService ), trainingSessionService : TrainingSessionService = Depends(getTrainingSessionService), globalModelInfoService : GlobalModelInfoService = Depends(getGlobalModelInfoService), globalModel : GlobalModel = Depends(getGlobalModel) , auth:HTTPAuthorizationCredentials = Depends(security)):
-        return await GlobalModelController.updateGlobalModel(response=response,globalModelService= globalModelService, trainingSessionService=trainingSessionService, globalModelInfoService= globalModelInfoService, globalModel= globalModel, auth =auth)
+    async def update_global_model(response : Response, globalModelService : GlobalModelService = Depends( getGlobalModelService ), trainingSessionService : TrainingSessionService = Depends(getTrainingSessionService), globalModelInfoService : GlobalModelInfoService = Depends(getGlobalModelInfoService), globalModel : GlobalModel = Depends(getGlobalModel) , aocsService : AOCSService = Depends(getAOCSService), auth:HTTPAuthorizationCredentials = Depends(security)):
+        return await GlobalModelController.updateGlobalModel(response=response,globalModelService= globalModelService, trainingSessionService=trainingSessionService, globalModelInfoService= globalModelInfoService, globalModel= globalModel, auth =auth, aocsService=aocsService)
     
     @router.get("/api/model/info")
     async def get_model_info(response : Response, globalModelInfoService = Depends(getGlobalModelInfoService),auth : HTTPAuthorizationCredentials = Depends(security)):

@@ -10,6 +10,7 @@ from app.models.GlobalModel import GlobalModel
 from app.services.GlobalModelInfoService import GlobalModelInfoService
 from app.services.TrainingSessionService import TrainingSessionService
 from app.services.UserService import UserService
+from app.services.AOCSService import AOCSService
 from app.utils.DataUtil import base64decode,decode_bias, decode_weights_2d
 from app.repositories.TrainingRepository import TrainingRepository
 from app.models.api_response.GlobalModelInfoModel import GlobalModelInfoModel
@@ -25,7 +26,7 @@ class GlobalModelService:
         load_dotenv()
         self.auto_update_model = os.getenv("AUTO_UPDATE_MODEL", "false").lower() == "true"
 
-    async def addUpdatedWeightToQueue(self, userId, param, trainingSessionService : TrainingSessionService, globalModelInfoService : GlobalModelInfoService, userService : UserService, globalModel : GlobalModel) :
+    async def addUpdatedWeightToQueue(self, userId, param, trainingSessionService : TrainingSessionService, globalModelInfoService : GlobalModelInfoService, userService : UserService, globalModel : GlobalModel, aocsService : AOCSService = None) :
         isSessionPendingForUser = await trainingSessionService.checkIfSessionPendingForUser(userId["user_id"])
         isUserAssigned = await userService.checkIfUserIsAssigned(user_id=userId["user_id"])
         weight_id = ""
@@ -36,13 +37,30 @@ class GlobalModelService:
         elif isSessionPendingForUser == True :
             return 403, "User already has a pending training session. Please wait until it is processed before submitting new weights.", None
         else:
+            # Validasi AOCS jika client mengirim round_id
+            verified_sampling_prob = param.sampling_prob
+            verified_client_weight = param.client_weight
+            verified_update_norm = param.update_norm
+            aocs_round_id = param.round_id
+
+            if aocs_round_id and aocsService is not None:
+                _, participant, err_msg = aocsService.validate_and_get_selected_participant(
+                    round_id=aocs_round_id,
+                    user_id=userId["user_id"],
+                )
+                if err_msg is not None:
+                    return 403, err_msg, None
+                verified_sampling_prob = participant.get("sampling_prob")
+                verified_client_weight = participant.get("client_weight")
+                verified_update_norm = participant.get("update_norm")
+
             try:
                 model_info = await globalModelInfoService.getModelInfo()
                 model_version = "-"
                 if model_info and model_info.get("model_version"):
                     model_version = model_info["model_version"]
                 newWeightEntry = await self.globalWeightRepository.createWeightEntry(param)
-                newWeight =  await trainingSessionService.createTrainingSession({
+                session_payload = {
                     "user_id":  userId["user_id"],
                     "weight_id": newWeightEntry["id"], 
                     "num_data" : param.num_sample,
@@ -60,19 +78,42 @@ class GlobalModelService:
                     "final_accuracy" : param.final_accuracy,
                     "local_accuracy" : param.local_accuracy,
                     "created_at" : get_current_timestamp()
-                })
+                }
+                if aocs_round_id:
+                    session_payload["round_id"] = aocs_round_id
+                    session_payload["sampling_prob"] = verified_sampling_prob
+                    session_payload["client_weight"] = verified_client_weight
+                    session_payload["update_norm"] = verified_update_norm
+
+                newWeight = await trainingSessionService.createTrainingSession(session_payload)
                 if newWeightEntry is None or newWeight is None : return 500, "Cannot create new weight entry.", None
                 weight_id = newWeightEntry["id"]
                 training_id = str(newWeight.inserted_id)
 
-                trainingSessionProgress = await trainingSessionService.checkTrainingSessionProgress()
-                if  self.auto_update_model and  trainingSessionProgress and  trainingSessionProgress["total_data_training"] == trainingSessionProgress["total_user_assigned"]:
+                should_trigger_aggregation = False
+                if aocs_round_id and aocsService is not None:
+                    all_selected_uploaded = aocsService.mark_weight_uploaded_and_check_ready(
+                        round_id=aocs_round_id,
+                        user_id=userId["user_id"],
+                        weight_id=weight_id,
+                        training_id=training_id,
+                    )
+                    should_trigger_aggregation = self.auto_update_model and all_selected_uploaded
+                else:
+                    trainingSessionProgress = await trainingSessionService.checkTrainingSessionProgress()
+                    should_trigger_aggregation = bool(
+                        self.auto_update_model
+                        and trainingSessionProgress
+                        and trainingSessionProgress["total_data_training"] == trainingSessionProgress["total_user_assigned"]
+                    )
+
+                if should_trigger_aggregation:
                     print("Training telah memenuhi syarat, memulai proses agregasi model ")
                     try:
                         loop = asyncio.get_running_loop()
-                        loop.create_task(self.updateGlobalModel(trainingSessionService=trainingSessionService, globalModelInfoService=globalModelInfoService, globalModel=globalModel))
+                        loop.create_task(self.updateGlobalModel(trainingSessionService=trainingSessionService, globalModelInfoService=globalModelInfoService, globalModel=globalModel, aocsService=aocsService))
                     except RuntimeError: 
-                        asyncio.run(self.updateGlobalModel(trainingSessionService=trainingSessionService, globalModelInfoService=globalModelInfoService, globalModel=globalModel))
+                        asyncio.run(self.updateGlobalModel(trainingSessionService=trainingSessionService, globalModelInfoService=globalModelInfoService, globalModel=globalModel, aocsService=aocsService))
             except Exception as e:
                 print("Error adding updated weight to queue:", str(e))
                 return 500, "Failed to add updated weight to queue due to an internal error.", None
@@ -101,9 +142,9 @@ class GlobalModelService:
             }
         return mapped
     
-    async def updateGlobalModel(self, trainingSessionService: TrainingSessionService, globalModelInfoService : GlobalModelInfoService,  globalModel : GlobalModel):
+    async def updateGlobalModel(self, trainingSessionService: TrainingSessionService, globalModelInfoService : GlobalModelInfoService,  globalModel : GlobalModel, aocsService : AOCSService = None):
         pendingTrainingSessions = await trainingSessionService.fetchIdandLabelCountOfPendingSession()
-        pair_of_weightid_and_data_count = {str(data["weight_id"]) : data["num_data"] for data in pendingTrainingSessions}
+        session_by_weight_id = {str(data["weight_id"]): data for data in pendingTrainingSessions}
         listOfPendingWeightIds = [ObjectId(session["weight_id"]) for session in pendingTrainingSessions]
         listOfPendingId = [ObjectId(session["_id"]) for session in pendingTrainingSessions]
         print("Pending weight IDs:", listOfPendingWeightIds)  
@@ -113,27 +154,55 @@ class GlobalModelService:
         if not weightList:
             return 400,"No weight data available to update the global model."
 
-        mapped_weightList = [
-            {
-                "weights": decode_weights_2d(item["weights"], 6, 1280),
-                "bias": decode_bias(item["bias"]),
-                "num_data": pair_of_weightid_and_data_count[item["_id"]]
-            }
-            for item in weightList
-        ]
+        # Deteksi apakah pending sessions berasal dari round AOCS
+        aocs_round_ids = {
+            session.get("round_id")
+            for session in pendingTrainingSessions
+            if session.get("round_id") and session.get("sampling_prob") is not None and session.get("client_weight") is not None
+        }
+        use_aocs_aggregation = len(aocs_round_ids) > 0
 
-        client_state_dict_list = globalModel.convertWeightsToTensor(mapped_weightList)
-        await asyncio.to_thread(globalModel.FederatedAveraging, client_state_dict_list)
+        if use_aocs_aggregation:
+            eta_g = aocsService.get_config()["eta_g"] if aocsService is not None else 1.0
+            mapped_aocs_list = [
+                {
+                    "weights": decode_weights_2d(item["weights"], 6, 1280),
+                    "bias": decode_bias(item["bias"]),
+                    "client_weight": session_by_weight_id[item["_id"]]["client_weight"],
+                    "sampling_prob": session_by_weight_id[item["_id"]]["sampling_prob"],
+                }
+                for item in weightList
+                if item["_id"] in session_by_weight_id
+                and session_by_weight_id[item["_id"]].get("sampling_prob") is not None
+                and session_by_weight_id[item["_id"]].get("client_weight") is not None
+            ]
+            aocs_updates = globalModel.convertWeightsToAOCSUpdates(mapped_aocs_list)
+            await asyncio.to_thread(globalModel.FederatedAveragingAOCS, aocs_updates, eta_g)
+            if aocsService is not None:
+                for r_id in aocs_round_ids:
+                    aocsService.mark_round_completed(r_id)
+        else:
+            mapped_weightList = [
+                {
+                    "weights": decode_weights_2d(item["weights"], 6, 1280),
+                    "bias": decode_bias(item["bias"]),
+                    "num_data": session_by_weight_id[item["_id"]]["num_data"]
+                }
+                for item in weightList
+            ]
+            client_state_dict_list = globalModel.convertWeightsToTensor(mapped_weightList)
+            await asyncio.to_thread(globalModel.FederatedAveraging, client_state_dict_list)
+
         await trainingSessionService.updateSessionStatus(listOfPendingId, "trained")
         globalModelnfo = await globalModelInfoService.getModelInfo()
         version = int(globalModelnfo["model_version"].split(".")[0]) + 1
         globalModelnfo["model_version"] = f"{version}.0.0"
         await asyncio.to_thread(globalModel.saveTorchModel, object_name=f"models/v{version}/model.pth")
-        globalModel.s3_service.copy_object(source_key=f"models/v{version}/model.pth", dest_key="models/model.pth")
-        #await asyncio.to_thread(globalModel.saveTorchModel, object_name =f"models/model.pth")
+        if globalModel.s3_service is not None:
+            globalModel.s3_service.copy_object(source_key=f"models/v{version}/model.pth", dest_key="models/model.pth")
         await globalModelInfoService.updateModelInfo(globalModelnfo)
 
-        return 200, "Berhasil mengupdate model global"
+        return 200, "Berhasil mengupdate model global (AOCS)" if use_aocs_aggregation else "Berhasil mengupdate model global"
     
 
     #Fungsi dari service untuk validasi dan delete global model weight
