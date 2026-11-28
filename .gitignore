@@ -3,21 +3,21 @@
 Thumbs.db
 
 # Backend virtualenvs, datasets, and large experiment artifacts
-WasteRecognitionServer/testenv/
-WasteRecognitionServer/myenv/
-WasteRecognitionServer/client_dataset/
-WasteRecognitionServer/dataset/
-WasteRecognitionServer/model/
-WasteRecognitionServer/*.pth
-WasteRecognitionServer/*.pth*
-WasteRecognitionServer/*.ptl
-WasteRecognitionServer/*.docx
-WasteRecognitionServer/.env
-WasteRecognitionServer/.env.*
+waste-resognition-server/testenv/
+waste-resognition-server/myenv/
+waste-resognition-server/client_dataset/
+waste-resognition-server/dataset/
+waste-resognition-server/model/
+waste-resognition-server/*.pth
+waste-resognition-server/*.pth*
+waste-resognition-server/*.ptl
+waste-resognition-server/*.docx
+waste-resognition-server/.env
+waste-resognition-server/.env.*
 
 # Android / Gradle build & IDE artifacts
-waste-recognition/.gradle/
-waste-recognition/.kotlin/
-waste-recognition/build/
-waste-recognition/app/build/
-waste-recognition/local.properties
+waste-recognition-app/.gradle/
+waste-recognition-app/.kotlin/
+waste-recognition-app/build/
+waste-recognition-app/app/build/
+waste-recognition-app/local.properties
