@@ -1,0 +1,42 @@
+# Git
+.git
+.gitignore
+
+# Python virtual environment
+venv/
+.venv/
+env/
+myenv/
+.myenv/
+testenv/
+testenv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+unit_test/
+
+# Environment variables (Sangat penting agar tidak bocor ke image)
+.env
+dataset/
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Docker
+Dockerfile
+.dockerignore
+docker-compose.yml
+
+# Testing & Logs
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+
+# OS metadata
+.DS_Store
+Thumbs.db

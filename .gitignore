@@ -1,0 +1,23 @@
+# OS files
+.DS_Store
+Thumbs.db
+
+# Backend virtualenvs, datasets, and large experiment artifacts
+WasteRecognitionServer/testenv/
+WasteRecognitionServer/myenv/
+WasteRecognitionServer/client_dataset/
+WasteRecognitionServer/dataset/
+WasteRecognitionServer/model/
+WasteRecognitionServer/*.pth
+WasteRecognitionServer/*.pth*
+WasteRecognitionServer/*.ptl
+WasteRecognitionServer/*.docx
+WasteRecognitionServer/.env
+WasteRecognitionServer/.env.*
+
+# Android / Gradle build & IDE artifacts
+waste-recognition/.gradle/
+waste-recognition/.kotlin/
+waste-recognition/build/
+waste-recognition/app/build/
+waste-recognition/local.properties

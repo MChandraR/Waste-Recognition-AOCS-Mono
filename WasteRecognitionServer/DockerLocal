@@ -1,0 +1,26 @@
+# Gunakan image Python resmi yang ringan
+FROM python:3.11-slim
+
+# Set direktori kerja di dalam container
+WORKDIR /app
+
+# Set environment variables agar Python tidak membuat file .pyc 
+# dan output log langsung muncul di terminal
+ENV PYTHONDONTWRITEBYTECODE 1
+ENV PYTHONUNBUFFERED 1
+
+# Install dependensi sistem jika diperlukan
+RUN apt-get update && apt-get install -y --no-install-recommends gcc && rm -rf /var/lib/apt/lists/*
+
+# Salin requirements dan install
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Salin seluruh isi project (termasuk .env jika ada)
+COPY . .
+
+# Expose port yang digunakan FastAPI (default uvicorn: 8000)
+EXPOSE 8000
+
+# Perintah untuk menjalankan FastAPI secara lokal
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

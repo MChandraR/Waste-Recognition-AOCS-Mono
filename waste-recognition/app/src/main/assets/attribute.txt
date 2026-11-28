@@ -1,0 +1,15 @@
+<a href="https://www.flaticon.com/free-icons/water-bottle" title="water bottle icons">Water bottle icons created by Aranagraphics - Flaticon</a>
+<a href="https://www.flaticon.com/free-icons/recycling" title="recycling icons">Recycling icons created by Andy Horvath - Flaticon</a>
+<a href="https://www.flaticon.com/free-icons/glass" title="glass icons">Glass icons created by Vitaly Gorbachev - Flaticon</a>
+<a href="https://www.flaticon.com/free-icons/scrap" title="scrap icons">Scrap icons created by Nadiinko - Flaticon</a>
+<a href="https://www.flaticon.com/free-icons/corrugated" title="corrugated icons">Corrugated icons created by Nadiinko - Flaticon</a>
+<a href="https://www.flaticon.com/free-icons/garbage-bag" title="garbage bag icons">Garbage bag icons created by Freepik - Flaticon</a>
+<a href="https://www.flaticon.com/free-icons/modify" title="modify icons">Modify icons created by meaicon - Flaticon</a>
+<a href="https://www.flaticon.com/free-animated-icons/automation" title="automation animated icons">Automation animated icons created by Freepik - Flaticon</a>
+<a href="https://www.flaticon.com/free-animated-icons/data-collection" title="data collection animated icons">Data collection animated icons created by Freepik - Flaticon</a>
+<a href="https://www.flaticon.com/free-animated-icons/uploading" title="uploading animated icons">Uploading animated icons created by Freepik - Flaticon</a>
+<a href="https://www.flaticon.com/free-animated-icons/security" title="security animated icons">Security animated icons created by Freepik - Flaticon</a>
+<a href="https://www.flaticon.com/free-icons/close" title="close icons">Close icons created by Fathema Khanom - Flaticon</a>
+<a href="https://www.flaticon.com/free-icons/no-data" title="no data icons">No data icons created by yaicon - Flaticon</a>
+<a href="https://www.flaticon.com/free-animated-icons/machine-learning" title="machine learning animated icons">Machine learning animated icons created by Freepik - Flaticon</a>
+<a href="https://www.flaticon.com/free-animated-icons/neural-network" title="neural network animated icons">Neural network animated icons created by Freepik - Flaticon</a>
