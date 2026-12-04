@@ -130,8 +130,8 @@ class GlobalModelController:
             model_name="EfficientNetB0",
             model_version=str(globalModelnfo["model_version"]),
             accuracy=str(evaluationResult["accuracy"]),
-            f1_score=str(evaluationResult.get("f1_score", "_")),
-            error_rate=str(evaluationResult.get("error_rate", "-")),
+            f1_score=str(evaluationResult.get("f1_score", 0)),
+            error_rate=str(evaluationResult.get("error_rate", 0)),
             last_updated=str(evaluationResult["timestamp"] )
         ))
         response.status_code = status.HTTP_200_OK if evaluationResult else status.HTTP_500_INTERNAL_SERVER_ERROR
