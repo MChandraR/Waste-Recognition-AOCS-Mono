@@ -16,6 +16,7 @@ import org.pytorch.Tensor
 import org.pytorch.torchvision.TensorImageUtils
 import kotlin.math.abs
 import kotlin.math.ln
+import kotlin.math.sqrt
 
 class EfficientNetB0(val context: Context,  modelPath : String = "backbone.ptl") : ModelManager(context, modelPath) {
     val model: Module = this.loadModel()
@@ -181,6 +182,42 @@ class EfficientNetB0(val context: Context,  modelPath : String = "backbone.ptl")
     fun setClassifierWeightAndBias(newWeight : Array<FloatArray>, newBias : FloatArray){
         this.setClassifierBias(newBias)
         this.setClassifierWeight(newWeight)
+    }
+
+    fun snapshotClassifierWeights(): Array<FloatArray>? {
+        val current = this.classifierWeights ?: return null
+        return Array(current.size) { row -> current[row].copyOf() }
+    }
+
+    fun snapshotClassifierBias(): FloatArray? {
+        return this.classifierBias?.copyOf()
+    }
+
+    /**
+     * Menghitung L2-norm dari update delta lokal:
+     *   ||Δy_i^k||_2 = sqrt( ||W_global - W_local||_F^2 + ||b_global - b_local||_2^2 )
+     * sesuai Chen et al. (TMLR 2022) Algorithm 2 & 3.
+     */
+    fun computeUpdateNorm(
+        initWeights: Array<FloatArray>,
+        initBias: FloatArray,
+        finalWeights: Array<FloatArray>,
+        finalBias: FloatArray
+    ): Float {
+        var sumSquares = 0.0
+        for (i in initWeights.indices) {
+            val initRow = initWeights[i]
+            val finalRow = finalWeights[i]
+            for (j in initRow.indices) {
+                val diff = (initRow[j] - finalRow[j]).toDouble()
+                sumSquares += diff * diff
+            }
+        }
+        for (i in initBias.indices) {
+            val diff = (initBias[i] - finalBias[i]).toDouble()
+            sumSquares += diff * diff
+        }
+        return sqrt(sumSquares).toFloat()
     }
 
     @RequiresApi(Build.VERSION_CODES.O)

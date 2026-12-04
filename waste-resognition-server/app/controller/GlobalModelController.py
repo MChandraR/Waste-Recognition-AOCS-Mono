@@ -21,6 +21,7 @@ from app.services.TrainingSessionService import TrainingSessionService
 from app.services.ModelEvaluationService import ModelEvaluationService
 from app.services.UserService import UserService
 from app.services.ClassifierParamService import ClassifierParamService
+from app.services.AOCSService import AOCSService
 from app.models.RawWeightModel import RawWeightModel
 from fastapi.concurrency import run_in_threadpool
 
@@ -63,10 +64,10 @@ class GlobalModelController:
         )
 
     @staticmethod
-    async def update_param(response :Response, data: WeightUpdateModel, globalModelService : GlobalModelService, trainingSessionService : TrainingSessionService, globalModelInfoService : GlobalModelInfoService, userService : UserService, globalModel : GlobalModel, auth : HTTPAuthorizationCredentials = None):
+    async def update_param(response :Response, data: WeightUpdateModel, globalModelService : GlobalModelService, trainingSessionService : TrainingSessionService, globalModelInfoService : GlobalModelInfoService, userService : UserService, globalModel : GlobalModel, auth : HTTPAuthorizationCredentials = None, aocsService : AOCSService = None):
         userId = verify_jwt_access_token(auth)
        
-        status_code, message, data = await globalModelService.addUpdatedWeightToQueue(userId,  param=data, trainingSessionService=trainingSessionService, globalModelInfoService=globalModelInfoService, userService=userService,  globalModel = globalModel)
+        status_code, message, data = await globalModelService.addUpdatedWeightToQueue(userId,  param=data, trainingSessionService=trainingSessionService, globalModelInfoService=globalModelInfoService, userService=userService,  globalModel = globalModel, aocsService=aocsService)
         response.status_code = status_code
 
         return ResponseBody[WeightAddResponse](
@@ -109,9 +110,9 @@ class GlobalModelController:
        
     
     @staticmethod
-    async def updateGlobalModel(response : Response, globalModelService : GlobalModelService, trainingSessionService : TrainingSessionService, globalModelInfoService :GlobalModelInfoService,  globalModel : getGlobalModel, auth : HTTPAuthorizationCredentials):
+    async def updateGlobalModel(response : Response, globalModelService : GlobalModelService, trainingSessionService : TrainingSessionService, globalModelInfoService :GlobalModelInfoService,  globalModel : getGlobalModel, auth : HTTPAuthorizationCredentials, aocsService : AOCSService = None):
         verify_jwt_access_token(auth, adminonly=True)
-        status_code, message = await globalModelService.updateGlobalModel(trainingSessionService,globalModelInfoService, globalModel)
+        status_code, message = await globalModelService.updateGlobalModel(trainingSessionService,globalModelInfoService, globalModel, aocsService=aocsService)
         response.status_code = status_code
         return ResponseBody(
             status=response.status_code,

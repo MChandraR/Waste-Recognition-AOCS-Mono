@@ -1,0 +1,133 @@
+from fastapi import Response, status
+from fastapi.security import HTTPAuthorizationCredentials
+
+from app.core.auth import verify_jwt_access_token
+from app.models.api_request.AOCSNormRequestModel import (
+    AOCSConfigRequestModel,
+    AOCSNormRequestModel,
+    AOCSSelectRequestModel,
+)
+from app.models.api_response.AOCSResponseModel import (
+    AOCSClientStatusResponse,
+    AOCSConfigResponse,
+    AOCSNormSubmitResponse,
+    AOCSRoundSummaryResponse,
+)
+from app.models.api_response.ResponseBody import ResponseBody
+from app.services.AOCSService import AOCSService
+from app.services.GlobalModelInfoService import GlobalModelInfoService
+from app.services.UserService import UserService
+
+
+class AOCSController:
+    @staticmethod
+    async def submit_norm(
+        response: Response,
+        payload: AOCSNormRequestModel,
+        aocs_service: AOCSService,
+        user_service: UserService,
+        global_model_info_service: GlobalModelInfoService,
+        auth: HTTPAuthorizationCredentials = None,
+    ):
+        user_auth = verify_jwt_access_token(auth)
+        status_code, message, data = await aocs_service.submit_client_norm(
+            user_id=user_auth["user_id"],
+            payload=payload,
+            user_service=user_service,
+            global_model_info_service=global_model_info_service,
+        )
+        response.status_code = status_code
+        return ResponseBody[AOCSNormSubmitResponse](
+            status=status_code,
+            message=message,
+            data=AOCSNormSubmitResponse(**data) if data else None,
+        )
+
+    @staticmethod
+    async def get_client_status(
+        response: Response,
+        aocs_service: AOCSService,
+        user_service: UserService,
+        auth: HTTPAuthorizationCredentials = None,
+    ):
+        user_auth = verify_jwt_access_token(auth)
+        data = await aocs_service.get_client_status(
+            user_id=user_auth["user_id"],
+            user_service=user_service,
+        )
+        response.status_code = status.HTTP_200_OK
+        return ResponseBody[AOCSClientStatusResponse](
+            status=response.status_code,
+            message="Berhasil mendapatkan status AOCS client.",
+            data=AOCSClientStatusResponse(**data),
+        )
+
+    @staticmethod
+    async def trigger_selection(
+        response: Response,
+        aocs_service: AOCSService,
+        payload: AOCSSelectRequestModel = None,
+        auth: HTTPAuthorizationCredentials = None,
+    ):
+        verify_jwt_access_token(auth, adminonly=True)
+        seed = payload.seed if payload else None
+        status_code, message, data = await aocs_service.trigger_sampling_for_active_round(seed=seed)
+        response.status_code = status_code
+        return ResponseBody[AOCSRoundSummaryResponse](
+            status=status_code,
+            message=message,
+            data=AOCSRoundSummaryResponse(**data) if data else None,
+        )
+
+    @staticmethod
+    async def get_current_round(
+        response: Response,
+        aocs_service: AOCSService,
+        auth: HTTPAuthorizationCredentials = None,
+    ):
+        verify_jwt_access_token(auth)
+        summary = aocs_service.get_current_round_summary()
+        if not summary:
+            response.status_code = status.HTTP_404_NOT_FOUND
+            return ResponseBody[AOCSRoundSummaryResponse](
+                status=response.status_code,
+                message="Belum ada round AOCS yang tercatat.",
+                data=None,
+            )
+        response.status_code = status.HTTP_200_OK
+        return ResponseBody[AOCSRoundSummaryResponse](
+            status=response.status_code,
+            message="Berhasil mendapatkan ringkasan round AOCS.",
+            data=AOCSRoundSummaryResponse(**summary),
+        )
+
+    @staticmethod
+    async def get_config(
+        response: Response,
+        aocs_service: AOCSService,
+        auth: HTTPAuthorizationCredentials = None,
+    ):
+        verify_jwt_access_token(auth)
+        config = aocs_service.get_config()
+        response.status_code = status.HTTP_200_OK
+        return ResponseBody[AOCSConfigResponse](
+            status=response.status_code,
+            message="Berhasil mendapatkan konfigurasi AOCS.",
+            data=AOCSConfigResponse(**config),
+        )
+
+    @staticmethod
+    async def update_config(
+        response: Response,
+        payload: AOCSConfigRequestModel,
+        aocs_service: AOCSService,
+        auth: HTTPAuthorizationCredentials = None,
+    ):
+        verify_jwt_access_token(auth, adminonly=True)
+        updated = aocs_service.update_config(payload)
+        response.status_code = status.HTTP_200_OK
+        return ResponseBody[AOCSConfigResponse](
+            status=response.status_code,
+            message="Berhasil memperbarui konfigurasi AOCS.",
+            data=AOCSConfigResponse(**updated),
+        )

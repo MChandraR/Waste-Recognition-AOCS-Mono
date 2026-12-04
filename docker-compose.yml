@@ -1,0 +1,43 @@
+services:
+  mongodb:
+    image: mongo:7
+    container_name: waste_recognition_mongodb
+    restart: unless-stopped
+    ports:
+      - "${MONGO_HOST_PORT:-27018}:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  server:
+    build:
+      context: ./waste-resognition-server
+      dockerfile: Dockerfile.server
+    container_name: waste_recognition_server
+    restart: unless-stopped
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    ports:
+      - "${SERVER_HOST_PORT:-8001}:8000"
+    env_file:
+      - path: ./waste-resognition-server/.env
+        required: false
+    environment:
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DB_NAME: ${MONGO_DB_NAME:-waste_recognition}
+      ENABLE_AOCS: ${ENABLE_AOCS:-true}
+      AOCS_EXPECTED_BATCH_SIZE: ${AOCS_EXPECTED_BATCH_SIZE:-2}
+      AOCS_J_MAX: ${AOCS_J_MAX:-4}
+      AOCS_ETA_G: ${AOCS_ETA_G:-1.0}
+      AUTO_UPDATE_MODEL: ${AUTO_UPDATE_MODEL:-true}
+    volumes:
+      - ./waste-resognition-server/app:/app/app
+
+volumes:
+  mongo_data:
