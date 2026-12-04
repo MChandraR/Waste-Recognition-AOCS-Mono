@@ -23,6 +23,7 @@ try:
     from app.services.S3_service import S3Service
     from app.services.ClassifierParamService import ClassifierParamService
     from app.repositories.ClassifierParamRepository import ClassifierParamRepository
+    from app.seeders.user_seeder import seed_admin_user
     print("-> Custom app modules imported successfully.")
 except Exception as e:
     print(f"!!! [CRITICAL ERROR] Failed during imports: {e}")
@@ -45,6 +46,10 @@ try:
 
             mongo_service = MongoDBService() 
             print(">>> [LIFESPAN] MongoDBService initialized.")
+
+            if os.getenv("AUTO_SEED_ADMIN", "true").lower() == "true":
+                seed_result = seed_admin_user(mongo_service=mongo_service)
+                print(f">>> [LIFESPAN] Admin seeder: {seed_result}")
 
             classifierParamService = ClassifierParamService(ClassifierParamRepository(mongoDBSevice=mongo_service))
             globalModelInfoService = GlobalModelInfoService(GlobalModelInfoRepository(mongoDBService=mongo_service))
