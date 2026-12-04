@@ -2,23 +2,35 @@
 .git
 .gitignore
 
-# Python virtual environment
+# Python virtual environments & cache
 venv/
 .venv/
 env/
 myenv/
 .myenv/
 testenv/
-testenv/
 __pycache__/
 *.py[cod]
 *$py.class
 
-unit_test/
-
-# Environment variables (Sangat penting agar tidak bocor ke image)
+# Environment variables (injected via docker-compose env_file/environment)
 .env
+.env.*
+
+# Large datasets, experiment checkpoints & docs
 dataset/
+client_dataset/
+model/
+unit_test/
+*.docx
+*.zip
+*.png
+*.jpg
+*.jpeg
+*.ptl
+*.pth
+*.pth*
+!model_fixed_production.pth
 
 # IDE / Editor
 .vscode/
@@ -27,7 +39,9 @@ dataset/
 *.swo
 
 # Docker
-Dockerfile
+Dockerfile*
+DockerLocal
+DockerLambda
 .dockerignore
 docker-compose.yml
 
