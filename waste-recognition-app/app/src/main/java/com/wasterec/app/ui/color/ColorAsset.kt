@@ -27,4 +27,8 @@ object ColorAsset {
     val primaryOrange = Color(0xFFCF450A)
     val primaryYellow = Color(0xFFFFAA00)
 
+    val grey100 = Color(0xFFF5F5F5)
+    val grey300 = Color(0xFFE0E0E0)
+    val grey600 = Color(0xFF757575)
+
 }
