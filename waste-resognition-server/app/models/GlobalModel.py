@@ -19,8 +19,8 @@ import io
 import tempfile
 from torchvision import transforms
 from app.utils.ConfusionMatrix import ConfusionMatrix
-from fl_core.fedavg import fedavg_aggregate
-from fl_core.aocs import compute_aocs_fedavg_state_dict as fl_compute_aocs_fedavg
+from app.fl_core.fedavg import fedavg_aggregate
+from app.fl_core.aocs import compute_aocs_fedavg_state_dict as fl_compute_aocs_fedavg
 
 
 class GlobalModel():

@@ -9,8 +9,8 @@ from app.repositories.AOCSRoundRepository import AOCSRoundRepository
 from app.services.GlobalModelInfoService import GlobalModelInfoService
 from app.services.UserService import UserService
 from app.utils.DateTimeUtil import get_current_timestamp
-from config import settings
-from fl_core.aocs import (
+from app.config import settings
+from app.fl_core.aocs import (
     compute_aocs_probabilities as fl_compute_aocs_probabilities,
     compute_client_weights as fl_compute_client_weights,
     sample_clients as fl_sample_clients,

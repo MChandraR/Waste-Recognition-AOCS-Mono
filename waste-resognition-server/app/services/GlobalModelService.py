@@ -16,7 +16,7 @@ from app.models.api_response.GlobalModelInfoModel import GlobalModelInfoModel
 from app.utils.DataUtil import mongo_to_dict
 import asyncio
 from app.utils.DateTimeUtil import get_current_timestamp
-from config import settings
+from app.config import settings
 
 class GlobalModelService:
     def __init__(self, globalWeightRepository: GlobalWeightsRepository):
