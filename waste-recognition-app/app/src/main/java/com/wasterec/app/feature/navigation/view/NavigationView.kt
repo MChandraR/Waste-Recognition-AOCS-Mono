@@ -1,6 +1,7 @@
 package com.wasterec.app.feature.navigation.view
 
 import android.content.Context
+import com.wasterec.app.shared.components.InfoView
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
@@ -70,7 +71,7 @@ fun NavigationView(
         startDestination = startDestination,
     ) {
         composable<Destination.Home> { MainView(homeViewModel, trainingHistoryViewModel) }
-        composable<Destination.Info>{  }
+        composable<Destination.Info> { InfoView() }
         composable<Destination.AOCSStatus> {
             AOCSStatusView(aocsStatusViewModelFactory.create(AOCSStatusViewModel::class.java))
         }
@@ -93,7 +94,8 @@ fun NavigationView(
 
 
 
-//@Preview(showBackground = false)
+
+@Preview(showBackground = false)
 //@Composable
 //fun MainPreview(){
 //    MainView(rememberNavController())
