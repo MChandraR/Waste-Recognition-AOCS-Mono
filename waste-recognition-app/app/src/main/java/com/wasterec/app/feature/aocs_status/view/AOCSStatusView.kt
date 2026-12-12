@@ -34,7 +34,7 @@ import com.wasterec.app.ui.theme.Typography
 @RequiresApi(Build.VERSION_CODES.O)
 @Composable
 fun AOCSStatusView(aocsStatusViewModel: AOCSStatusViewModel) {
-    var showDialog by remember { mutableStateOf(false) }
+    var showDialog = remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         aocsStatusViewModel.loadAOCSStatus()
@@ -83,7 +83,7 @@ fun AOCSStatusView(aocsStatusViewModel: AOCSStatusViewModel) {
                 )
             }
             Text(
-                text = aocsStatusViewModel.clientId,
+                text = aocsStatusViewModel.clientId.value,
                 fontSize = Typography.bodyLarge.fontSize,
                 color = ColorAsset.primaryBlue,
             )
@@ -110,7 +110,7 @@ fun AOCSStatusView(aocsStatusViewModel: AOCSStatusViewModel) {
                 color = ColorAsset.primaryBlue,
             )
             LinearProgressIndicator(
-                progress = { aocsStatusViewModel.samplingProbability.coerceIn(0f, 1f) },
+                progress = { aocsStatusViewModel.samplingProbability.value.coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().height(8.dp),
                 color = ColorAsset.primaryBlue,
                 trackColor = ColorAsset.primaryBlue25,
@@ -121,23 +121,23 @@ fun AOCSStatusView(aocsStatusViewModel: AOCSStatusViewModel) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp)
-                .background(if (aocsStatusViewModel.isSelected) ColorAsset.primaryBlue05 else ColorAsset.grey100)
+                .background(if (aocsStatusViewModel.isSelected.value) ColorAsset.primaryBlue05 else ColorAsset.grey100)
                 .border(
                     1.dp,
-                    if (aocsStatusViewModel.isSelected) ColorAsset.primaryBlue25 else ColorAsset.grey300,
+                    if (aocsStatusViewModel.isSelected.value) ColorAsset.primaryBlue25 else ColorAsset.grey300,
                     RoundedCornerShape(12.dp)
                 ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = if (aocsStatusViewModel.isSelected) "Klien Terpilih" else "Tidak Terpilih",
+                text = if (aocsStatusViewModel.isSelected.value) "Klien Terpilih" else "Tidak Terpilih",
                 fontSize = Typography.titleMedium.fontSize,
                 fontWeight = FontWeight.Bold,
-                color = if (aocsStatusViewModel.isSelected) ColorAsset.primaryBlue else ColorAsset.grey600,
+                color = if (aocsStatusViewModel.isSelected.value) ColorAsset.primaryBlue else ColorAsset.grey600,
             )
             Text(
-                text = if (aocsStatusViewModel.isSelected) {
-                    if (aocsStatusViewModel.weightUploaded) "Pembaruan terkirim" else "Menunggu pengiriman pembaruan"
+                text = if (aocsStatusViewModel.isSelected.value) {
+                    if (aocsStatusViewModel.weightUploaded.value) "Pembaruan terkirim" else "Menunggu pengiriman pembaruan"
                 } else {
                     "Bobot tidak diunggah (hemat komunikasi)."
                 },
@@ -146,20 +146,20 @@ fun AOCSStatusView(aocsStatusViewModel: AOCSStatusViewModel) {
             )
         }
 
-        if (aocsStatusViewModel.errorMessage.isNotEmpty()) {
+        if (aocsStatusViewModel.errorMessage.value.isNotEmpty()) {
             Text(
-                text = aocsStatusViewModel.errorMessage,
+                text = aocsStatusViewModel.errorMessage.value,
                 fontSize = Typography.bodySmall.fontSize,
-                color = Color.red,
+                color = Color.Red,
             )
         }
 
         Spacer(Modifier.height(8.dp))
 
         MyButton(
-            enabled = aocsStatusViewModel.isSelected,
+            enabled = aocsStatusViewModel.isSelected.value,
             onClick = {
-                showDialog = true
+                showDialog.value = true
             },
             modifier = Modifier.fillMaxWidth()
         ) {

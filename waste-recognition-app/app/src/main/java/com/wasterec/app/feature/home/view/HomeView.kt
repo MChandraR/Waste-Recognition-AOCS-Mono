@@ -58,8 +58,8 @@ fun HomeView(
     // --- State untuk Status AOCS (tampilkan di card kecil di halaman utama) ---
     val context = LocalContext.current
     val aocsRepository = AOCSRepository(context = context)
-    var aocsStatus by remember { mutableStateOf<AOCSClientStatusResponse?>(null) }
-    var aocsLoading by remember { mutableStateOf(true) }
+    var aocsStatus = remember { mutableStateOf<AOCSClientStatusResponse?>(null) }
+    var aocsLoading = remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
         homeViewModel?.getGlobalModelInfo()
@@ -257,7 +257,7 @@ fun HomeView(
                             color = ColorAsset.primaryBlue,
                         )
                         Text(
-                            text = "Ronde ${aocsStatus?.round_number ?: 0}",
+                            text = "Ronde ${aocsStatus?.value?.round_number ?: 0}",
                             fontSize = Typography.bodySmall.fontSize,
                             color = ColorAsset.primaryBlue,
                         )
@@ -273,7 +273,7 @@ fun HomeView(
                             color = ColorAsset.primaryBlue,
                         )
                         Text(
-                            text = "${(aocsStatus?.sampling_prob ?: 0f) * 100f}%",
+                            text = "${(aocsStatus?.value?.sampling_prob ?: 0f) * 100f}%",
                             fontSize = Typography.titleLarge.fontSize,
                             fontWeight = FontWeight.Bold,
                             color = ColorAsset.primaryBlue,
@@ -290,14 +290,14 @@ fun HomeView(
                             color = ColorAsset.primaryBlue,
                         )
                         Text(
-                            text = if (aocsStatus?.selected == true) "Terpilih" else "Tidak Terpilih",
+                            text = if (aocsStatus.value?.selected == true) "Terpilih" else "Tidak Terpilih",
                             fontSize = Typography.bodySmall.fontSize,
                             fontWeight = FontWeight.Bold,
-                            color = if (aocsStatus?.selected == true) ColorAsset.primaryGreen else ColorAsset.primaryRed,
+                            color = if (aocsStatus.value?.selected == true) ColorAsset.primaryGreen else ColorAsset.primaryRed,
                         )
                     }
                 }
-            } else if (aocsLoading) {
+            } else if (aocsLoading.value) {
                 Text(
                     text = "Memuat status AOCS...",
                     fontSize = Typography.bodySmall.fontSize,

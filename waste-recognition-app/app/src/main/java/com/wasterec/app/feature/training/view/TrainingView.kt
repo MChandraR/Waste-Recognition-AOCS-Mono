@@ -234,7 +234,7 @@ fun TrainingView(
                 onClick = {
                     trainingViewModel?.navHostController?.navigate(Destination.AOCSStatus)
                 },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, top = 8.dp)
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp)
             ) {
                 Text(
                     text = "Lihat Status AOCS Detail",

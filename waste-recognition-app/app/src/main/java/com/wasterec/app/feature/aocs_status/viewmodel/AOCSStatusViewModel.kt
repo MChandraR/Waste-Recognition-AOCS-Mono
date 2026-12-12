@@ -23,15 +23,15 @@ class AOCSStatusViewModel(
     private val aocsRepository = AOCSRepository(context)
 
     // --- Status tampilan ---
-    var clientId by mutableStateOf("")
-    var roundNumber by mutableIntStateOf(0)
-    var samplingProbability by mutableFloatStateOf(0f)
-    var isSelected by mutableStateOf(false)
-    var weightUploaded by mutableStateOf(false)
-    var roundStatus by mutableStateOf("")
-    var enableAOCS by mutableStateOf(true)
-    var isLoading by mutableStateOf(true)
-    var errorMessage by mutableStateOf("")
+    var clientId = mutableStateOf("")
+    var roundNumber = mutableIntStateOf(0)
+    var samplingProbability = mutableFloatStateOf(0f)
+    var isSelected = mutableStateOf(false)
+    var weightUploaded = mutableStateOf(false)
+    var roundStatus = mutableStateOf("")
+    var enableAOCS = mutableStateOf(true)
+    var isLoading = mutableStateOf(true)
+    var errorMessage = mutableStateOf("")
 
     fun loadAOCSStatus() {
         viewModelScope.launch {
@@ -62,6 +62,6 @@ class AOCSStatusViewModel(
     }
 
     fun getProbabilityPercent(): Int {
-        return (samplingProbability * 100).toInt()
+        return (samplingProbability.value * 100).toInt()
     }
 }

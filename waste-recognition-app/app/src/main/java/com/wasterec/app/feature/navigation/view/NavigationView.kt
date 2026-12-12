@@ -95,7 +95,7 @@ fun NavigationView(
 
 
 
-@Preview(showBackground = false)
+//@Preview(showBackground = false)
 //@Composable
 //fun MainPreview(){
 //    MainView(rememberNavController())
