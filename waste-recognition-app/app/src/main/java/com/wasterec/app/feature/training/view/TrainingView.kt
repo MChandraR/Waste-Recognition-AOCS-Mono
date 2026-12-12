@@ -229,6 +229,18 @@ fun TrainingView(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 8.dp, start = 12.dp, end = 12.dp)
             )
+            MyButton(
+                enabled = true,
+                onClick = {
+                    trainingViewModel?.navHostController?.navigate(Destination.AOCSStatus)
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, top = 8.dp)
+            ) {
+                Text(
+                    text = "Lihat Status AOCS Detail",
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
         }
 
 

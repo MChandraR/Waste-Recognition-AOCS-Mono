@@ -210,6 +210,36 @@ fun HomeView(
                     modifier = Modifier.padding(vertical = 10.dp))
             }
 
+            Spacer(modifier = Modifier.weight(1f))
+
+            // --- Kartu Status Pemilihan Klien (AOCS) ---
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "Status Pemilihan Klien (AOCS)",
+                    fontSize = Typography.titleMedium.fontSize,
+                    fontWeight = FontWeight.Bold,
+                    color = ColorAsset.primaryBlue,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    enabled = true,
+                    colors = ButtonDefaults.buttonColors(ColorAsset.primaryBlue),
+                    shape = RoundedCornerShape(10.dp),
+                    onClick = {
+                        homeViewModel?.navHostController?.navigate(Destination.AOCSStatus)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Lihat Status AOCS",
+                        fontSize = Typography.titleSmall.fontSize,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.weight(1f))
         }
