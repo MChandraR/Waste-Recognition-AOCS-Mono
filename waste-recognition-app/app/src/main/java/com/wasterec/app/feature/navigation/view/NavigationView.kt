@@ -1,6 +1,7 @@
 package com.wasterec.app.feature.navigation.view
 
 import android.content.Context
+import com.wasterec.app.shared.components.InfoView
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
@@ -93,76 +94,6 @@ fun NavigationView(
 
 
 
-// --- Info Tab Content ---
-@RequiresApi(Build.VERSION_CODES.O)
-@Composable
-fun InfoView() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "Waste Recognition",
-            fontSize = Typography.displayLarge.fontSize,
-            fontWeight = FontWeight.Bold,
-            color = ColorAsset.primaryBlue,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Text(
-            text = "Author: Joshua Nicolas B.",
-            fontSize = Typography.titleMedium.fontSize,
-            fontWeight = FontWeight.Bold,
-            color = ColorAsset.primaryBlue,
-            textAlign = TextAlign.Center
-        )
-
-        Text(
-            text = "Year: 2026",
-            fontSize = Typography.titleMedium.fontSize,
-            fontWeight = FontWeight.Bold,
-            color = ColorAsset.primaryBlue,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Text(
-            text = "Model: EfficientNet-B0, 6 Kategori Sampah",
-            fontSize = Typography.bodyMedium.fontSize,
-            color = ColorAsset.primaryBlue,
-            textAlign = TextAlign.Center
-        )
-
-        Text(
-            text = "Arsitektur: Federated Learning + AOCS",
-            fontSize = Typography.bodyMedium.fontSize,
-            color = ColorAsset.primaryBlue,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Text(
-            text = "Data Latih: 2.500 citra (6 kelas)",
-            fontSize = Typography.bodyMedium.fontSize,
-            color = ColorAsset.primaryBlue,
-            textAlign = TextAlign.Center
-        )
-
-        Text(
-            text = "Data Uji: Terpisah (TrashNet)",
-            fontSize = Typography.bodyMedium.fontSize,
-            color = ColorAsset.primaryBlue,
-            textAlign = TextAlign.Center
-        )
-    }
-}
 
 @Preview(showBackground = false)
 //@Composable
