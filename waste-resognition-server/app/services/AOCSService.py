@@ -1,4 +1,3 @@
-import random
 from typing import Optional
 from bson import ObjectId
 
@@ -11,6 +10,11 @@ from app.services.GlobalModelInfoService import GlobalModelInfoService
 from app.services.UserService import UserService
 from app.utils.DateTimeUtil import get_current_timestamp
 from config import settings
+from fl_core.aocs import (
+    compute_aocs_probabilities as fl_compute_aocs_probabilities,
+    compute_client_weights as fl_compute_client_weights,
+    sample_clients as fl_sample_clients,
+)
 
 
 class AOCSService:
@@ -20,6 +24,9 @@ class AOCSService:
 
     Default konfigurasi diambil dari `config.settings` (terpusat di config.py),
     yang load dari .env / environment variables.
+
+    Logika matematika murni (Algorithm 2 & 3) di-delegasi ke `fl_core/`
+    untuk memisahkan komponen algoritma dari lapisan orchestrasi service.
     """
 
     def __init__(self, aocs_round_repository: AOCSRoundRepository):
@@ -31,18 +38,13 @@ class AOCSService:
 
     # ------------------------------------------------------------------
     # Pure Mathematical Core — Algorithm 2 (Chen et al., TMLR 2022)
+    # Delegates to fl_core.aocs
     # ------------------------------------------------------------------
 
     @staticmethod
     def compute_client_weights(num_samples: list[int]) -> list[float]:
         """Menghitung bobot w_i = n_i / sum(n_j) dengan sum(w_i) = 1."""
-        n = len(num_samples)
-        if n == 0:
-            return []
-        total = sum(max(0, s) for s in num_samples)
-        if total <= 0:
-            return [1.0 / n for _ in range(n)]
-        return [max(0, s) / total for s in num_samples]
+        return fl_compute_client_weights(num_samples)
 
     @staticmethod
     def compute_aocs_probabilities(
@@ -53,6 +55,8 @@ class AOCSService:
         """
         Algorithm 2: Approximate Optimal Client Sampling (AOCS).
 
+        Delegates to fl_core.aocs.compute_aocs_probabilities.
+
         Args:
             weighted_norms: list u_i^k = w_i * ||U_i^k||_2 untuk setiap client i = 1..n.
             expected_batch_size: target ekspektasi jumlah client terpilih m (1 <= m <= n).
@@ -61,53 +65,11 @@ class AOCSService:
         Returns:
             (probabilities, u_total, calibration_history)
         """
-        n = len(weighted_norms)
-        if n == 0:
-            return [], 0.0, []
-
-        m = max(1, int(expected_batch_size))
-        sanitized_norms = [max(0.0, float(u)) for u in weighted_norms]
-        u_total = float(sum(sanitized_norms))
-
-        # Edge case: m >= n -> full participation (semua p_i = 1)
-        if m >= n:
-            return [1.0] * n, u_total, []
-
-        # Edge case: semua update norm 0 -> fallback uniform sampling m / n
-        if u_total <= 0.0:
-            uniform_p = min(m / n, 1.0)
-            return [uniform_p] * n, 0.0, []
-
-        # Step 6: p_i^k = min{ m * u_i^k / u^k, 1 }
-        probs = [min((m * u_i) / u_total, 1.0) for u_i in sanitized_norms]
-        calibration_history: list[dict] = []
-
-        # Step 7-16: Iterative probability recalibration
-        for iteration in range(1, j_max + 1):
-            I_k = sum(1 for p in probs if p < 1.0)
-            P_k = sum(p for p in probs if p < 1.0)
-
-            if I_k == 0 or P_k <= 0.0:
-                break
-
-            C_k = (m - n + I_k) / P_k
-            calibration_history.append(
-                {
-                    "iteration": iteration,
-                    "I_k": I_k,
-                    "P_k": float(P_k),
-                    "C_k": float(C_k),
-                }
-            )
-
-            # Step 13-15: early stop jika C^k <= 1
-            if C_k <= 1.0:
-                break
-
-            # Step 12: recalibrate p_i^k = min{ C^k * p_i^k, 1 } untuk p_i^k < 1
-            probs = [min(C_k * p, 1.0) if p < 1.0 else 1.0 for p in probs]
-
-        return probs, u_total, calibration_history
+        return fl_compute_aocs_probabilities(
+            weighted_norms=weighted_norms,
+            expected_batch_size=expected_batch_size,
+            j_max=j_max,
+        )
 
     @staticmethod
     def sample_clients(
@@ -117,17 +79,10 @@ class AOCSService:
         """
         Independent Bernoulli sampling: client i terpilih secara independen
         dengan probabilitas p_i^k.
+
+        Delegates to fl_core.aocs.sample_clients.
         """
-        rng = random.Random(seed)
-        selected: list[bool] = []
-        for p in probabilities:
-            if p >= 1.0:
-                selected.append(True)
-            elif p <= 0.0:
-                selected.append(False)
-            else:
-                selected.append(rng.random() < p)
-        return selected
+        return fl_sample_clients(probabilities=probabilities, seed=seed)
 
     # ------------------------------------------------------------------
     # Configuration Management

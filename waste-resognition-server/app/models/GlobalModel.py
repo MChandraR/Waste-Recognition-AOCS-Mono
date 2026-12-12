@@ -19,6 +19,8 @@ import io
 import tempfile
 from torchvision import transforms
 from app.utils.ConfusionMatrix import ConfusionMatrix
+from fl_core.fedavg import fedavg_aggregate
+from fl_core.aocs import compute_aocs_fedavg_state_dict as fl_compute_aocs_fedavg
 
 
 class GlobalModel():
@@ -51,25 +53,17 @@ class GlobalModel():
     def FederatedAveraging(self, client_state_dict):
         print("Memulai Federated Averaging...")
         total_sample = sum([num_sample for _, num_sample in client_state_dict])
-        if total_sample == 0: return False
-        averaged_state_dict = client_state_dict[0][0]
+        if total_sample == 0:
+            return False
+
+        # Delegasi ke fl_core.fedavg.fedavg_aggregate (pure aggregation logic)
+        averaged_state_dict = fedavg_aggregate(client_state_dict)
+
+        # Muat hasil agregasi ke model global
         new_global_state_dict = self.model.state_dict()
-
         for key in averaged_state_dict.keys():
-            weight_sum = None 
+            new_global_state_dict[key] = averaged_state_dict[key]
 
-            for client_dict, num_sample in client_state_dict:
-                param = client_dict[key].to("cpu")
-                weight_param = param * num_sample
-
-                if weight_sum is None:
-                    weight_sum = weight_param
-                else:
-                    weight_sum += weight_param
-                print(f"Key: {key}, Weight Sum Shape: {weight_sum.shape}, Num Sample: {num_sample}" )
-
-            averaged_param = weight_sum / total_sample
-            new_global_state_dict[key] = averaged_param
         print("Federated Averaging selesai. Memperbarui model global...")
         print(f"Total Sample: {total_sample}, Keys Updated: {len(new_global_state_dict.keys())}")
 
@@ -79,13 +73,9 @@ class GlobalModel():
         try:
             loop = asyncio.get_running_loop()
             loop.create_task(self.saveClassifierParams())
-            # self.saveTorchModel()
-            #self.saveBackboneModel()
-        except RuntimeError: 
+        except RuntimeError:
             asyncio.run(self.saveClassifierParams())
-            # self.saveTorchModel()
-            #self.saveBackboneModel()
-        return True  
+        return True
 
     @staticmethod
     def compute_aocs_fedavg_state_dict(
@@ -95,6 +85,8 @@ class GlobalModel():
     ) -> dict:
         """
         Algorithm 3 (Chen et al., TMLR 2022) — FedAvg with Optimal Client Sampling.
+
+        Delegates to fl_core.aocs.compute_aocs_fedavg_state_dict (pure logic).
 
         Untuk setiap client terpilih i in S^k:
             Delta_y_i^k = x^k - y_{i,R}^k
@@ -110,27 +102,11 @@ class GlobalModel():
             }
             eta_g: global step size (default 1.0).
         """
-        new_global_state_dict = {k: v.clone() for k, v in global_state_dict.items()}
-        if not client_updates:
-            return new_global_state_dict
-
-        target_keys = list(client_updates[0]["state_dict"].keys())
-        for key in target_keys:
-            x_k = new_global_state_dict[key].to("cpu", dtype=torch.float32)
-            delta_x_k = torch.zeros_like(x_k)
-
-            for entry in client_updates:
-                w_i = float(entry["client_weight"])
-                p_i = float(entry["sampling_prob"])
-                if p_i <= 0.0:
-                    continue
-                y_i = entry["state_dict"][key].to("cpu", dtype=torch.float32)
-                delta_y_i = x_k - y_i
-                delta_x_k += (w_i / p_i) * delta_y_i
-
-            new_global_state_dict[key] = x_k - float(eta_g) * delta_x_k
-
-        return new_global_state_dict
+        return fl_compute_aocs_fedavg(
+            global_state_dict=global_state_dict,
+            client_updates=client_updates,
+            eta_g=eta_g,
+        )
 
     def FederatedAveragingAOCS(self, client_updates: list[dict], eta_g: float = 1.0) -> bool:
         print(f"Memulai Federated Averaging AOCS (eta_g={eta_g}, selected={len(client_updates)})...")
