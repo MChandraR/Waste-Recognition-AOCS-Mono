@@ -1,5 +1,4 @@
 from datetime import datetime
-import os
 from bson import ObjectId
 from app.models.api_response.GlobalModelWeightDeleteionResponse import GlobalModelWeightDeletionResponse
 from app.models.domain.ServiceResult import ServiceResult
@@ -16,15 +15,13 @@ from app.repositories.TrainingRepository import TrainingRepository
 from app.models.api_response.GlobalModelInfoModel import GlobalModelInfoModel
 from app.utils.DataUtil import mongo_to_dict
 import asyncio
-from dotenv import load_dotenv
-
 from app.utils.DateTimeUtil import get_current_timestamp
+from config import settings
 
 class GlobalModelService:
     def __init__(self, globalWeightRepository: GlobalWeightsRepository):
         self.globalWeightRepository = globalWeightRepository
-        load_dotenv()
-        self.auto_update_model = os.getenv("AUTO_UPDATE_MODEL", "false").lower() == "true"
+        self.auto_update_model = settings.auto_update_model
 
     async def addUpdatedWeightToQueue(self, userId, param, trainingSessionService : TrainingSessionService, globalModelInfoService : GlobalModelInfoService, userService : UserService, globalModel : GlobalModel, aocsService : AOCSService = None) :
         isSessionPendingForUser = await trainingSessionService.checkIfSessionPendingForUser(userId["user_id"])

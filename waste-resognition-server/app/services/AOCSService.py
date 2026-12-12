@@ -1,8 +1,6 @@
-import os
 import random
 from typing import Optional
 from bson import ObjectId
-from dotenv import load_dotenv
 
 from app.models.api_request.AOCSNormRequestModel import (
     AOCSConfigRequestModel,
@@ -12,21 +10,24 @@ from app.repositories.AOCSRoundRepository import AOCSRoundRepository
 from app.services.GlobalModelInfoService import GlobalModelInfoService
 from app.services.UserService import UserService
 from app.utils.DateTimeUtil import get_current_timestamp
+from config import settings
 
 
 class AOCSService:
     """
     Implementasi Algorithm 2 (Approximate Optimal Client Sampling / AOCS)
     berdasarkan Chen, Horváth, & Richtárik (TMLR 2022).
+
+    Default konfigurasi diambil dari `config.settings` (terpusat di config.py),
+    yang load dari .env / environment variables.
     """
 
     def __init__(self, aocs_round_repository: AOCSRoundRepository):
-        load_dotenv()
         self.repository = aocs_round_repository
-        self.default_enable_aocs = os.getenv("ENABLE_AOCS", "true").lower() == "true"
-        self.default_expected_batch_size = int(os.getenv("AOCS_EXPECTED_BATCH_SIZE", "2"))
-        self.default_j_max = int(os.getenv("AOCS_J_MAX", "4"))
-        self.default_eta_g = float(os.getenv("AOCS_ETA_G", "1.0"))
+        self.default_enable_aocs = settings.enable_aocs
+        self.default_expected_batch_size = settings.aocs_expected_batch_size
+        self.default_j_max = settings.aocs_j_max
+        self.default_eta_g = settings.aocs_eta_g
 
     # ------------------------------------------------------------------
     # Pure Mathematical Core — Algorithm 2 (Chen et al., TMLR 2022)
