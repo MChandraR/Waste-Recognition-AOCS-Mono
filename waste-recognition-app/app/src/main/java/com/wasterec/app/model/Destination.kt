@@ -51,5 +51,8 @@ object Destination {
 
     @Serializable
     data object Classify : Route
+
+    @Serializable
+    data object AOCSStatus : Route
 }
 
