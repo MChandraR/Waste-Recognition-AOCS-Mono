@@ -36,6 +36,7 @@ services:
       AOCS_J_MAX: ${AOCS_J_MAX:-4}
       AOCS_ETA_G: ${AOCS_ETA_G:-1.0}
       AUTO_UPDATE_MODEL: ${AUTO_UPDATE_MODEL:-true}
+      PYTHONPATH: /app
     volumes:
       - ./waste-resognition-server/app:/app/app
 
