@@ -16,6 +16,7 @@ try:
     print("-> Standard libraries & FastAPI imported successfully.")
 
     from app.api.router import router
+    from app.api.route.evaluation import router as evaluation_router
     from app.services.MongoDBServices import MongoDBService
     from app.services.GoogleCloudService import GoogleCloudService
     from app.api.error import setupErroorHandlers
@@ -100,6 +101,7 @@ try:
     print("-> CORS Middleware added.")
 
     app.include_router(router)
+    app.include_router(evaluation_router)
     setupErroorHandlers(app)
     print("-> Router & Error Handlers attached.")
 
