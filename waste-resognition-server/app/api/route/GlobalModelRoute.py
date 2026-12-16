@@ -36,8 +36,8 @@ def GlobalModelRoute(router):
 
     #Route for global model weight (classifier) download
     @router.get("/api/model/classifier/weight")    
-    async def get_current_weight( response : Response, classifierParamSerivce = Depends(getClassifierParamService), auth : HTTPAuthorizationCredentials = Depends(security)):
-        return await GlobalModelController.getCurrentWeightForClient(response=response, classifierParamService = classifierParamSerivce, auth=auth)
+    async def get_current_weight( response : Response, classifierParamSerivce = Depends(getClassifierParamService), globalModel : GlobalModel = Depends(getGlobalModel), auth : HTTPAuthorizationCredentials = Depends(security)):
+        return await GlobalModelController.getCurrentWeightForClient(response=response, classifierParamService = classifierParamSerivce, globalModel=globalModel, auth=auth)
     
     @router.delete("/api/model/classifier/weight/{id}")    
     async def delete_classifier_param( id:str, response : Response, classifierParamSerivce = Depends(getClassifierParamService), auth : HTTPAuthorizationCredentials = Depends(security)):
