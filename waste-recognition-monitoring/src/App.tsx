@@ -183,6 +183,30 @@ export default function App() {
     }
   };
 
+  const handleResetRound = async () => {
+    if (
+      !window.confirm(
+        'Reset all AOCS rounds to #1? All current rounds, weights, and evaluations will be archived.',
+      )
+    ) {
+      return;
+    }
+    setActionLoading('reset');
+    setError(null);
+    setNotice(null);
+    try {
+      await api.resetRound();
+      setRoundData(null);
+      setEvalList([]);
+      setNotice('Rounds reset to #1 and previous data archived.');
+      await fetchAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to reset round');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     setActionLoading('config');
@@ -497,6 +521,17 @@ export default function App() {
                   {actionLoading === 'evaluate'
                     ? 'Evaluating...'
                     : 'Evaluate Global Model'}
+                </button>
+
+                <button
+                  onClick={handleResetRound}
+                  disabled={actionLoading !== null}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 ${actionLoading === 'reset' ? 'animate-spin' : ''}`}
+                  />
+                  {actionLoading === 'reset' ? 'Resetting...' : 'Reset Round'}
                 </button>
               </div>
             </div>

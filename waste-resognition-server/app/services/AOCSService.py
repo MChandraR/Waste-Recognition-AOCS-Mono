@@ -373,11 +373,56 @@ class AOCSService:
                 {"status": "completed", "completed_at": get_current_timestamp()},
             )
 
-    def get_current_round_summary(self) -> Optional[dict]:
-        round_doc = self.repository.get_active_round() or self.repository.get_latest_round()
+    def get_current_round_summary(self, include_archive: bool = False) -> Optional[dict]:
+        round_doc = (
+            self.repository.get_active_round(include_archive=include_archive)
+            or self.repository.get_latest_round(include_archive=include_archive)
+        )
         if not round_doc:
             return None
         return self.format_round_summary(round_doc)
+
+    def reset_rounds(self, s3_service=None) -> dict:
+        from datetime import datetime, timezone
+        from app.utils.StorageUtil import is_s3_enabled, reset_local_storage
+
+        db = self.repository.mongoDBService.get_db()
+        collections_to_archive = [
+            "aocs_rounds",
+            "global_weights",
+            "global_model_info",
+            "model_evaluation",
+            "training_sessions",
+            "classifier_params",
+        ]
+        archived_counts = {}
+        for col_name in collections_to_archive:
+            res = db[col_name].update_many(
+                {"archived": {"$ne": 1}},
+                {"$set": {"archived": 1}},
+            )
+            archived_counts[col_name] = res.modified_count
+
+        if is_s3_enabled() and s3_service is not None:
+            timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+            moved_models = s3_service.move_prefix("models", f"archived/{timestamp}/models")
+            moved_datasets = s3_service.move_prefix("datasets", f"archived/{timestamp}/datasets")
+            restored_models = s3_service.copy_prefix("base_model", "models")
+            storage_info = {
+                "mode": "s3",
+                "timestamp": timestamp,
+                "moved_models": moved_models,
+                "moved_datasets": moved_datasets,
+                "restored_base_model": restored_models,
+            }
+        else:
+            storage_info = reset_local_storage()
+
+        return {
+            "next_round_number": 1,
+            "archived_counts": archived_counts,
+            "storage": storage_info,
+        }
 
     @staticmethod
     def _find_participant(round_doc: dict, user_id: str) -> Optional[dict]:

@@ -84,9 +84,10 @@ class AOCSController:
         response: Response,
         aocs_service: AOCSService,
         auth: HTTPAuthorizationCredentials = None,
+        include_archive: bool = False,
     ):
         verify_jwt_access_token(auth)
-        summary = aocs_service.get_current_round_summary()
+        summary = aocs_service.get_current_round_summary(include_archive=include_archive)
         if not summary:
             response.status_code = status.HTTP_404_NOT_FOUND
             return ResponseBody[AOCSRoundSummaryResponse](
@@ -99,6 +100,22 @@ class AOCSController:
             status=response.status_code,
             message="Berhasil mendapatkan ringkasan round AOCS.",
             data=AOCSRoundSummaryResponse(**summary),
+        )
+
+    @staticmethod
+    async def reset_rounds(
+        response: Response,
+        aocs_service: AOCSService,
+        s3_service=None,
+        auth: HTTPAuthorizationCredentials = None,
+    ):
+        verify_jwt_access_token(auth, adminonly=True)
+        result = aocs_service.reset_rounds(s3_service=s3_service)
+        response.status_code = status.HTTP_200_OK
+        return ResponseBody[dict](
+            status=response.status_code,
+            message="Berhasil mereset round AOCS dan mengarsipkan data lama.",
+            data=result,
         )
 
     @staticmethod

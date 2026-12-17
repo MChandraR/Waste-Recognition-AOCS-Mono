@@ -11,14 +11,22 @@ class AOCSRoundRepository:
         self.database = mongoDBService.get_db()[self.collection_name]
         self.config_database = mongoDBService.get_db()[self.config_collection_name]
 
-    def get_active_round(self) -> Optional[dict]:
-        return self.database.find_one(
-            {"status": {"$in": ["collecting_norms", "collecting_weights"]}},
-            sort=[("round_number", -1)],
-        )
+    def get_active_round(self, include_archive: bool = False) -> Optional[dict]:
+        query: dict = {"status": {"$in": ["collecting_norms", "collecting_weights"]}}
+        if not include_archive:
+            query["archived"] = {"$ne": 1}
+        return self.database.find_one(query, sort=[("round_number", -1)])
 
-    def get_latest_round(self) -> Optional[dict]:
-        return self.database.find_one(sort=[("round_number", -1)])
+    def get_latest_round(self, include_archive: bool = False) -> Optional[dict]:
+        query: dict = {} if include_archive else {"archived": {"$ne": 1}}
+        return self.database.find_one(query, sort=[("round_number", -1)])
+
+    def archive_all(self) -> int:
+        result = self.database.update_many(
+            {"archived": {"$ne": 1}},
+            {"$set": {"archived": 1}},
+        )
+        return result.modified_count
 
     def get_by_id(self, round_id: str) -> Optional[dict]:
         if not round_id or not ObjectId.is_valid(round_id):
