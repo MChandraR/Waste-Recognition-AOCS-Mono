@@ -6,6 +6,7 @@ from app.controller.AOCSController import AOCSController
 from app.core.dependencies import (
     getAOCSService,
     getGlobalModelInfoService,
+    getS3Service,
     getUserService,
 )
 from app.models.api_request.AOCSNormRequestModel import (
@@ -70,12 +71,28 @@ def AOCSRoute(router):
     @router.get("/api/aocs/round/current")
     async def get_current_aocs_round(
         response: Response,
+        include_archive: bool = False,
         aocs_service: AOCSService = Depends(getAOCSService),
         auth: HTTPAuthorizationCredentials = Depends(security),
     ):
         return await AOCSController.get_current_round(
             response=response,
             aocs_service=aocs_service,
+            auth=auth,
+            include_archive=include_archive,
+        )
+
+    @router.post("/api/aocs/round/reset")
+    async def reset_aocs_round(
+        response: Response,
+        aocs_service: AOCSService = Depends(getAOCSService),
+        s3_service = Depends(getS3Service),
+        auth: HTTPAuthorizationCredentials = Depends(security),
+    ):
+        return await AOCSController.reset_rounds(
+            response=response,
+            aocs_service=aocs_service,
+            s3_service=s3_service,
             auth=auth,
         )
 

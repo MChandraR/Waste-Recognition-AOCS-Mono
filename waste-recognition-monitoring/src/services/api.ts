@@ -134,4 +134,8 @@ export const api = {
   evaluateModel: () => request<Record<string, unknown>>('/api/model/evaluate'),
 
   getEvaluationResults: () => request<ModelEvaluationItem[]>('/api/model/evaluation'),
+  resetRound: () =>
+    request<Record<string, unknown>>('/api/aocs/round/reset', {
+      method: 'POST',
+    }),
 };
