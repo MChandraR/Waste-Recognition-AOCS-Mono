@@ -19,6 +19,7 @@ import {
   type AOCSConfig,
   type AOCSRoundResponse,
   type GlobalModelInfo,
+  type ModelEvaluationItem,
 } from './services/api';
 
 function extractClients(roundData: AOCSRoundResponse | null): AOCSClientStat[] {
@@ -41,6 +42,8 @@ export default function App() {
   const [modelInfo, setModelInfo] = useState<GlobalModelInfo | null>(null);
   const [config, setConfig] = useState<AOCSConfig>({});
   const [weightsCount, setWeightsCount] = useState<number>(0);
+  const [evalList, setEvalList] = useState<ModelEvaluationItem[]>([]);
+  const [selectedEvalIdx, setSelectedEvalIdx] = useState<number>(0);
 
   const [loading, setLoading] = useState<boolean>(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -58,11 +61,12 @@ export default function App() {
     setLoading(true);
     setError(null);
     try {
-      const [roundRes, modelRes, configRes, weightsRes] = await Promise.allSettled([
+      const [roundRes, modelRes, configRes, weightsRes, evalRes] = await Promise.allSettled([
         api.getCurrentRound(),
         api.getModelInfo(),
         api.getAocsConfig(),
         api.getModelWeights(),
+        api.getEvaluationResults(),
       ]);
 
       if (roundRes.status === 'fulfilled') setRoundData(roundRes.value);
@@ -71,6 +75,10 @@ export default function App() {
       if (weightsRes.status === 'fulfilled') {
         const list = weightsRes.value.weights ?? weightsRes.value.data ?? [];
         setWeightsCount(Array.isArray(list) ? list.length : 0);
+      }
+      if (evalRes.status === 'fulfilled' && Array.isArray(evalRes.value)) {
+        setEvalList(evalRes.value);
+        setSelectedEvalIdx(Math.max(0, evalRes.value.length - 1));
       }
 
       const firstRejected = [roundRes, modelRes, configRes].find(
@@ -144,6 +152,32 @@ export default function App() {
       await fetchAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to trigger aggregation');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleEvaluateModel = async () => {
+    setActionLoading('evaluate');
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await api.evaluateModel();
+      const acc =
+        typeof res.accuracy === 'number'
+          ? `Accuracy: ${(res.accuracy * 100).toFixed(2)}%`
+          : '';
+      const loss =
+        typeof res.loss === 'number' ? `Loss: ${res.loss.toFixed(4)}` : '';
+      const summary = [acc, loss].filter(Boolean).join(' · ');
+      setNotice(
+        summary
+          ? `Model evaluation completed (${summary}).`
+          : 'Model evaluation completed on server.',
+      );
+      await fetchAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to evaluate model');
     } finally {
       setActionLoading(null);
     }
@@ -453,6 +487,17 @@ export default function App() {
                     ? 'Aggregating...'
                     : 'Trigger Weight Aggregation'}
                 </button>
+
+                <button
+                  onClick={handleEvaluateModel}
+                  disabled={actionLoading !== null}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  <Activity className="h-4 w-4 text-blue-600" />
+                  {actionLoading === 'evaluate'
+                    ? 'Evaluating...'
+                    : 'Evaluate Global Model'}
+                </button>
               </div>
             </div>
 
@@ -556,6 +601,328 @@ export default function App() {
               </div>
             </form>
           </div>
+        </section>
+
+        {/* Model Evaluation Results Section */}
+        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Global Model Evaluation Results
+              </h2>
+              <p className="text-xs text-slate-500">
+                Per-class metrics &amp; confusion matrix from GET /api/evaluation
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {evalList.length > 1 && (
+                <select
+                  value={selectedEvalIdx}
+                  onChange={(e) => setSelectedEvalIdx(Number(e.target.value))}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-emerald-500 focus:outline-none"
+                >
+                  {evalList.map((item, idx) => (
+                    <option key={`${item.created_at}-${idx}`} value={idx}>
+                      v{item.model_version} (#{idx + 1})
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                onClick={handleEvaluateModel}
+                disabled={actionLoading !== null}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                <Activity className="h-3.5 w-3.5 text-blue-600" />
+                {actionLoading === 'evaluate' ? 'Evaluating...' : 'Run Evaluation'}
+              </button>
+            </div>
+          </div>
+
+          {(() => {
+            const activeEval = evalList[selectedEvalIdx];
+            if (!activeEval) {
+              return (
+                <p className="py-6 text-center text-xs text-slate-500">
+                  No evaluation data yet. Click &ldquo;Evaluate Global Model&rdquo; or &ldquo;Run Evaluation&rdquo;.
+                </p>
+              );
+            }
+
+            const avg = (arr: number[]) =>
+              arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
+            const meanAcc = avg(activeEval.accuracy);
+            const meanF1 = avg(activeEval.f1_score);
+            const meanPrec = avg(activeEval.precision);
+            const meanRec = avg(activeEval.recall);
+
+            const maxCm = Math.max(
+              1,
+              ...activeEval.confusion_matrix.flat(),
+            );
+
+            return (
+              <div className="mt-4 space-y-6">
+                {/* Performance Over Time Line Chart */}
+                {evalList.length > 0 && (() => {
+                  const points = evalList.map((item, idx) => ({
+                    label: `v${item.model_version} #${idx + 1}`,
+                    acc: avg(item.accuracy) * 100,
+                    f1: avg(item.f1_score) * 100,
+                  }));
+                  const w = 640;
+                  const h = 160;
+                  const padX = 40;
+                  const padY = 20;
+                  const innerW = w - padX * 2;
+                  const innerH = h - padY * 2;
+                  const getX = (i: number) =>
+                    points.length === 1
+                      ? padX + innerW / 2
+                      : padX + (i / (points.length - 1)) * innerW;
+                  const getY = (val: number) =>
+                    padY + innerH - (Math.max(0, Math.min(100, val)) / 100) * innerH;
+
+                  const accPath = points
+                    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${getX(i)} ${getY(p.acc)}`)
+                    .join(' ');
+                  const f1Path = points
+                    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${getX(i)} ${getY(p.f1)}`)
+                    .join(' ');
+
+                  return (
+                    <div className="rounded-lg border border-slate-200 p-4">
+                      <div className="mb-2 flex items-center justify-between">
+                        <h3 className="text-xs font-semibold text-slate-700">
+                          Evaluation Performance Over Time (%)
+                        </h3>
+                        <div className="flex items-center gap-4 text-xs text-slate-600">
+                          <span className="flex items-center gap-1.5">
+                            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                            Mean Accuracy
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            <span className="h-2 w-2 rounded-full bg-blue-500" />
+                            Mean F1-Score
+                          </span>
+                        </div>
+                      </div>
+                      <svg
+                        viewBox={`0 0 ${w} ${h}`}
+                        className="h-44 w-full overflow-visible"
+                      >
+                        {[0, 25, 50, 75, 100].map((tick) => {
+                          const y = getY(tick);
+                          return (
+                            <g key={tick}>
+                              <line
+                                x1={padX}
+                                y1={y}
+                                x2={w - padX}
+                                y2={y}
+                                stroke="#e2e8f0"
+                                strokeDasharray="3 3"
+                              />
+                              <text
+                                x={padX - 6}
+                                y={y + 3}
+                                textAnchor="end"
+                                className="fill-slate-400 text-[10px]"
+                              >
+                                {tick}%
+                              </text>
+                            </g>
+                          );
+                        })}
+
+                        {points.length > 1 && (
+                          <>
+                            <path
+                              d={accPath}
+                              fill="none"
+                              stroke="#10b981"
+                              strokeWidth="2.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                            <path
+                              d={f1Path}
+                              fill="none"
+                              stroke="#3b82f6"
+                              strokeWidth="2.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </>
+                        )}
+
+                        {points.map((p, i) => {
+                          const x = getX(i);
+                          return (
+                            <g key={i}>
+                              <circle
+                                cx={x}
+                                cy={getY(p.acc)}
+                                r="4"
+                                className="fill-emerald-500 stroke-white"
+                                strokeWidth="1.5"
+                              >
+                                <title>{`${p.label} — Accuracy: ${p.acc.toFixed(2)}%`}</title>
+                              </circle>
+                              <circle
+                                cx={x}
+                                cy={getY(p.f1)}
+                                r="4"
+                                className="fill-blue-500 stroke-white"
+                                strokeWidth="1.5"
+                              >
+                                <title>{`${p.label} — F1: ${p.f1.toFixed(2)}%`}</title>
+                              </circle>
+                              <text
+                                x={x}
+                                y={h - 2}
+                                textAnchor="middle"
+                                className="fill-slate-500 text-[10px]"
+                              >
+                                {p.label}
+                              </text>
+                            </g>
+                          );
+                        })}
+                      </svg>
+                    </div>
+                  );
+                })()}
+
+                {/* Summary KPIs */}
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                  <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-3">
+                    <span className="text-xs text-slate-500">Model Version</span>
+                    <p className="mt-1 font-mono text-base font-semibold">
+                      v{activeEval.model_version}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-3">
+                    <span className="text-xs text-slate-500">Loss</span>
+                    <p className="mt-1 font-mono text-base font-semibold">
+                      {activeEval.loss.toFixed(4)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-3">
+                    <span className="text-xs text-slate-500">Mean Accuracy</span>
+                    <p className="mt-1 font-mono text-base font-semibold text-emerald-700">
+                      {(meanAcc * 100).toFixed(2)}%
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-3">
+                    <span className="text-xs text-slate-500">Mean Precision / Recall</span>
+                    <p className="mt-1 font-mono text-sm font-semibold">
+                      {(meanPrec * 100).toFixed(1)}% / {(meanRec * 100).toFixed(1)}%
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-3">
+                    <span className="text-xs text-slate-500">Mean F1-Score</span>
+                    <p className="mt-1 font-mono text-base font-semibold text-blue-700">
+                      {(meanF1 * 100).toFixed(2)}%
+                    </p>
+                  </div>
+                </div>
+
+                {/* Per-Class Metrics & Confusion Matrix */}
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                  {/* Per-Class Metrics */}
+                  <div className="overflow-x-auto rounded-lg border border-slate-200">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-slate-200 bg-slate-50 text-slate-500">
+                        <tr>
+                          <th className="px-3 py-2 font-medium">Class</th>
+                          <th className="px-3 py-2 font-medium">Accuracy</th>
+                          <th className="px-3 py-2 font-medium">Precision</th>
+                          <th className="px-3 py-2 font-medium">Recall</th>
+                          <th className="px-3 py-2 font-medium">F1-Score</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-mono">
+                        {activeEval.accuracy.map((accVal, idx) => (
+                          <tr key={idx} className="hover:bg-slate-50/60">
+                            <td className="px-3 py-2 font-sans font-medium text-slate-700">
+                              Class {idx}
+                            </td>
+                            <td className="px-3 py-2">
+                              <div className="flex items-center gap-2">
+                                <div className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-200">
+                                  <div
+                                    className="h-full bg-emerald-500"
+                                    style={{ width: `${Math.min(100, accVal * 100)}%` }}
+                                  />
+                                </div>
+                                <span>{(accVal * 100).toFixed(1)}%</span>
+                              </div>
+                            </td>
+                            <td className="px-3 py-2">
+                              {((activeEval.precision[idx] ?? 0) * 100).toFixed(1)}%
+                            </td>
+                            <td className="px-3 py-2">
+                              {((activeEval.recall[idx] ?? 0) * 100).toFixed(1)}%
+                            </td>
+                            <td className="px-3 py-2">
+                              {((activeEval.f1_score[idx] ?? 0) * 100).toFixed(1)}%
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Confusion Matrix */}
+                  <div className="overflow-x-auto rounded-lg border border-slate-200 p-3">
+                    <h3 className="mb-2 text-xs font-semibold text-slate-700">
+                      Confusion Matrix (Actual vs Predicted)
+                    </h3>
+                    <table className="w-full border-collapse text-center font-mono text-xs">
+                      <thead>
+                        <tr>
+                          <th className="p-1 text-slate-400">A \ P</th>
+                          {activeEval.confusion_matrix[0]?.map((_, cIdx) => (
+                            <th key={cIdx} className="p-1 font-sans text-slate-500">
+                              C{cIdx}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activeEval.confusion_matrix.map((row, rIdx) => (
+                          <tr key={rIdx}>
+                            <td className="p-1 font-sans font-medium text-slate-500">
+                              C{rIdx}
+                            </td>
+                            {row.map((cell, cIdx) => {
+                              const intensity = cell / maxCm;
+                              const bg =
+                                rIdx === cIdx
+                                  ? `rgba(16, 185, 129, ${0.12 + intensity * 0.65})`
+                                  : cell > 0
+                                    ? `rgba(244, 63, 94, ${0.08 + intensity * 0.45})`
+                                    : 'transparent';
+                              return (
+                                <td
+                                  key={cIdx}
+                                  className="border border-slate-100 px-2 py-1.5"
+                                  style={{ backgroundColor: bg }}
+                                >
+                                  {Math.round(cell)}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </section>
       </main>
     </div>

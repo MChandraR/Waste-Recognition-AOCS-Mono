@@ -80,6 +80,18 @@ export interface GlobalModelInfo {
   [key: string]: unknown;
 }
 
+export interface ModelEvaluationItem {
+  accuracy: number[];
+  error_rate: number[];
+  recall: number[];
+  precision: number[];
+  f1_score: number[];
+  loss: number;
+  confusion_matrix: number[][];
+  model_version: string;
+  created_at: number;
+}
+
 export const api = {
   login: (username: string, password: string) =>
     request<{
@@ -118,4 +130,8 @@ export const api = {
   getModelWeights: () => request<{ weights?: unknown[]; data?: unknown[] }>('/api/model/weights'),
 
   triggerAggregation: () => request<Record<string, unknown>>('/api/model/update'),
+
+  evaluateModel: () => request<Record<string, unknown>>('/api/model/evaluate'),
+
+  getEvaluationResults: () => request<ModelEvaluationItem[]>('/api/model/evaluation'),
 };
