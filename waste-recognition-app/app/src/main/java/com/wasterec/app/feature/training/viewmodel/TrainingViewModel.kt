@@ -417,7 +417,7 @@ class TrainingViewModel(
             }
         }
 
-        // Tahap 3 AOCS: Hanya unggah bobot penuh jika selected == true
+        // Tahap 3 AOCS: Tetap unggah bobot penuh apa pun status AOCS (true / false / null)
         when (selected) {
             true -> {
                 updateAOCSMessage(
@@ -427,41 +427,39 @@ class TrainingViewModel(
                         samplingProb ?: 1f
                     )
                 )
-                uploadFullWeights(
-                    numSample = numSample,
-                    labelCount = labelCount,
-                    finalWeights = finalWeights,
-                    finalBias = finalBias,
-                    initLoss = initLoss,
-                    finalLoss = finalLoss,
-                    initAccuracy = initAccuracy,
-                    finalAccuracy = finalAccuracy,
-                    trainingDuration = trainingDuration,
-                    memoryUsage = memoryUsage,
-                    energyUsage = energyUsage,
-                    roundId = roundId,
-                    samplingProb = samplingProb,
-                    clientWeight = clientWeight,
-                    updateNorm = updateNorm
-                )
             }
             false -> {
                 updateAOCSMessage(
                     String.format(
                         Locale.US,
-                        "Tidak terpilih AOCS (p=%.2f) — bobot tidak diunggah (hemat komunikasi).",
+                        "Tidak terpilih AOCS (p=%.2f) — tetap mengunggah bobot classifier...",
                         samplingProb ?: 0f
                     )
                 )
-                isTraining.value = false
             }
             null -> {
                 updateAOCSMessage(
-                    "Norm telah dikirim ke round #${normResponse.round_number}. Menunggu client lain selesai."
+                    "Status AOCS round #${normResponse.round_number} masih pending — tetap mengunggah bobot classifier..."
                 )
-                isTraining.value = false
             }
         }
+        uploadFullWeights(
+            numSample = numSample,
+            labelCount = labelCount,
+            finalWeights = finalWeights,
+            finalBias = finalBias,
+            initLoss = initLoss,
+            finalLoss = finalLoss,
+            initAccuracy = initAccuracy,
+            finalAccuracy = finalAccuracy,
+            trainingDuration = trainingDuration,
+            memoryUsage = memoryUsage,
+            energyUsage = energyUsage,
+            roundId = roundId,
+            samplingProb = samplingProb,
+            clientWeight = clientWeight,
+            updateNorm = updateNorm
+        )
     }
 
     private fun uploadFullWeights(
