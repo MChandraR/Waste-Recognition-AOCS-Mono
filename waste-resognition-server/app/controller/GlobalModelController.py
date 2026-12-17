@@ -32,9 +32,12 @@ class GlobalModelController:
 
     #Fungsi for donwload classifier weights and bias
     @staticmethod
-    async def getCurrentWeightForClient(response : Response, classifierParamService : ClassifierParamService,  auth : HTTPAuthorizationCredentials = None):
+    async def getCurrentWeightForClient(response : Response, classifierParamService : ClassifierParamService, globalModel : GlobalModel = None, auth : HTTPAuthorizationCredentials = None):
         verify_jwt_access_token(auth)
         classifierParams = await classifierParamService.getLatestClassifierParam()
+        if classifierParams is None and globalModel is not None:
+            await globalModel.saveClassifierParams()
+            classifierParams = await classifierParamService.getLatestClassifierParam()
         response.status_code = status.HTTP_200_OK if classifierParams else status.HTTP_400_BAD_REQUEST
         return ResponseBody[ClassifierParamModel](
             status=response.status_code,
