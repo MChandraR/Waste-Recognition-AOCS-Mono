@@ -6,11 +6,13 @@ class ClassifierParamRepository:
         self.container_name = "classifier_param"
         self.database = mongoDBSevice.get_db()[self.container_name]
 
-    def getAll(self):
-        return self.database.find()
+    def getAll(self, include_archive: bool = False):
+        query = {} if include_archive else {"archived": {"$ne": 1}}
+        return self.database.find(query)
     
-    def getLatest(self):
-        return self.database.find_one(sort=[("_id", -1)])  
+    def getLatest(self, include_archive: bool = False):
+        query = {} if include_archive else {"archived": {"$ne": 1}}
+        return self.database.find_one(query, sort=[("_id", -1)])  
       
     def create(self, newParam):
         return self.database.insert_one(newParam)
