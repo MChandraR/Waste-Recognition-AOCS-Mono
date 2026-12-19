@@ -32,6 +32,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.wasterec.app.R
 import com.wasterec.app.feature.home.viewmodel.HomeViewModel
+import com.wasterec.app.manager.TrainingWorkerManager
 import com.wasterec.app.model.Destination
 import com.wasterec.app.model.api_response.aocs.AOCSClientStatusResponse
 import com.wasterec.app.repositories.AOCSRepository
@@ -62,6 +63,7 @@ fun HomeView(
     var aocsLoading = remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
+        TrainingWorkerManager.resetSessionForNextTraining()
         homeViewModel?.getGlobalModelInfo()
         homeViewModel?.getTrainingStatusForClient()
         homeViewModel?.checkIfUserLoggedIn()
