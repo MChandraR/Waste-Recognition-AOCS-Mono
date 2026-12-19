@@ -21,6 +21,7 @@ import {
   type GlobalModelInfo,
   type ModelEvaluationItem,
 } from './services/api';
+import UserManagement from './components/UserManagement';
 
 function extractClients(roundData: AOCSRoundResponse | null): AOCSClientStat[] {
   if (!roundData) return [];
@@ -56,6 +57,7 @@ export default function App() {
   const [hasToken, setHasToken] = useState<boolean>(
     Boolean(localStorage.getItem('aocs_token')),
   );
+  const [activeTab, setActiveTab] = useState<'monitoring' | 'users'>('monitoring');
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -253,15 +255,45 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          {/* Page Tabs */}
+          <nav className="flex items-center rounded-lg border border-slate-200 bg-slate-100/80 p-1">
             <button
-              onClick={fetchAll}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              type="button"
+              onClick={() => setActiveTab('monitoring')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition ${
+                activeTab === 'monitoring'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Refresh
+              <Activity className="h-3.5 w-3.5" />
+              AOCS Monitoring
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('users')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition ${
+                activeTab === 'users'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Users className="h-3.5 w-3.5" />
+              User Management
+            </button>
+          </nav>
+
+          <div className="flex items-center gap-2">
+            {activeTab === 'monitoring' && (
+              <button
+                onClick={fetchAll}
+                disabled={loading}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                Refresh
+              </button>
+            )}
 
             {hasToken ? (
               <button
@@ -327,6 +359,10 @@ export default function App() {
           </form>
         )}
 
+        {activeTab === 'users' ? (
+          <UserManagement hasToken={hasToken} />
+        ) : (
+          <>
         {/* Alerts */}
         {error && (
           <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
@@ -959,6 +995,8 @@ export default function App() {
             );
           })()}
         </section>
+          </>
+        )}
       </main>
     </div>
   );

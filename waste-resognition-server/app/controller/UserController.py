@@ -53,10 +53,10 @@ class UserController:
             is_assigned=userData["is_assigned"] if userData["is_assigned"]  is not None else None,
         ))
         response.status_code = result.status
-        return ResponseBody[list[UserResponse]](
+        return ResponseBody[UserResponse](
             status=response.status_code,
             message=result.message,
-            data = result.data
+            data=result.data,
         )
 
     @staticmethod

@@ -37,31 +37,54 @@ class UserService():
         userData = self.userRepository.fetchAll().to_list()
         return [
             UserModel(
-                id= str(x["_id"]),
-                username= x["username"],
-                password= "",
-                email=x["email"],
-                role=x["role"],
-                is_assigned= bool(x["is_assigned"])
-            ).dict() for x in userData
+                id=str(x["_id"]),
+                username=x.get("username", ""),
+                password="",
+                email=x.get("email", ""),
+                role=x.get("role", "user"),
+                is_assigned=bool(x.get("is_assigned", False)),
+            ).dict()
+            for x in userData
         ]
-    
-    async def updateUser(self, userData : UserModel) -> ServiceResult:
-        if userData.id == "" : return ServiceResult(status=400, message="ID Tidak ditemukan")
-        isUserExist = self.userRepository.fetchByField("username", userData.username)
-        if isUserExist is not None  : return ServiceResult(status=403, message="Username telah ada")
-        
+
+    async def updateUser(self, userData: UserModel) -> ServiceResult:
+        if userData.id == "" or not ObjectId.is_valid(userData.id):
+            return ServiceResult(status=400, message="ID Tidak ditemukan atau tidak valid")
+
+        if userData.username != "":
+            existing = self.userRepository.fetchByField("username", userData.username)
+            if existing is not None and str(existing["_id"]) != str(userData.id):
+                return ServiceResult(status=403, message="Username telah ada")
+
         filter_query = {"_id": ObjectId(userData.id)}
         update_data = {}
-        if userData.username != "" : update_data["username"] = userData.username
-        if userData.password != "" : update_data["password"] = hash_password(userData.password)
-        if userData.email != "" : update_data["email"] = userData.email
-        if userData.role != "" : update_data["role"] = userData.role
-        if userData.is_assigned is not None  : update_data["is_assigned"] = bool(userData.is_assigned)
+        if userData.username != "":
+            update_data["username"] = userData.username
+        if userData.password != "":
+            update_data["password"] = hash_password(userData.password)
+        if userData.email != "":
+            update_data["email"] = userData.email
+        if userData.role != "":
+            update_data["role"] = userData.role
+        if userData.is_assigned is not None:
+            update_data["is_assigned"] = bool(userData.is_assigned)
 
-        update_data = {"$set": update_data }
-        newUserData = self.userRepository.updateUser(filter_query, update_data)
-        return ServiceResult(status=200, message="Berhasil mengupdate data user", data=newUserData)
+        self.userRepository.updateUser(filter_query, {"$set": update_data})
+        updated_doc = self.userRepository.fetchByField("_id", ObjectId(userData.id))
+        if not updated_doc:
+            return ServiceResult(status=404, message="User tidak ditemukan")
+        updated_response = {
+            "id": str(updated_doc["_id"]),
+            "username": updated_doc.get("username", ""),
+            "email": updated_doc.get("email", ""),
+            "role": updated_doc.get("role", "user"),
+            "is_assigned": bool(updated_doc.get("is_assigned", False)),
+        }
+        return ServiceResult(
+            status=200,
+            message="Berhasil mengupdate data user",
+            data=updated_response,
+        )
     
     async def fetchUserByUsername(self, username: str):
         return self.userRepository.fetchByField("username", username)

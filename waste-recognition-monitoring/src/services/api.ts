@@ -92,6 +92,31 @@ export interface ModelEvaluationItem {
   created_at: number;
 }
 
+export interface UserItem {
+  id: string;
+  username: string;
+  email: string;
+  role: string;
+  is_assigned: boolean;
+}
+
+export interface CreateUserPayload {
+  username: string;
+  password: string;
+  email: string;
+  role: string;
+  is_assigned: boolean;
+}
+
+export interface UpdateUserPayload {
+  id: string;
+  username: string;
+  password: string;
+  email: string;
+  role: string;
+  is_assigned: boolean;
+}
+
 export const api = {
   login: (username: string, password: string) =>
     request<{
@@ -138,4 +163,24 @@ export const api = {
     request<Record<string, unknown>>('/api/aocs/round/reset', {
       method: 'POST',
     }),
+
+  getUsers: () => request<UserItem[]>('/api/users'),
+
+  createUser: (payload: CreateUserPayload) =>
+    request<UserItem>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateUser: (payload: UpdateUserPayload) =>
+    request<UserItem>('/api/users', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteUser: (id: string) =>
+    request<Record<string, unknown>>(
+      `/api/users?id=${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    ),
 };
