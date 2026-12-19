@@ -9,5 +9,13 @@ class ModelEvaluationRepository:
     def create(self, model_evaluation : ModelEvaluation):
         self.database.insert_one(model_evaluation.model_dump())
 
-    def get(self):
-        return self.database.find()
+    def get(self, include_archive: bool = False):
+        query = {} if include_archive else {"archived": {"$ne": 1}}
+        return self.database.find(query)
+
+    def archive_all(self) -> int:
+        result = self.database.update_many(
+            {"archived": {"$ne": 1}},
+            {"$set": {"archived": 1}},
+        )
+        return result.modified_count

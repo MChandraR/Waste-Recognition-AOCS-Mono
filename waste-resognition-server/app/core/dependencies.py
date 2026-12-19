@@ -16,6 +16,8 @@ from app.services.DatasetService import DatasetService
 from app.services.ModelEvaluationService import ModelEvaluationService
 from app.services.S3_service import S3Service
 from app.services.ClassifierParamService import ClassifierParamService
+from app.repositories.AOCSRoundRepository import AOCSRoundRepository
+from app.services.AOCSService import AOCSService
 
 def getMongoDBService(request: Request) -> MongoDBService:
     return request.app.state.mongo_service
@@ -67,3 +69,8 @@ def getModelEvaluationService(request: Request)->ModelEvaluationService:
 
 def getClassifierParamService(request:Request):
     return request.app.state.classifier_param_service
+
+def getAOCSService(request: Request) -> AOCSService:
+    mongo_service = getMongoDBService(request)
+    aocs_repository = AOCSRoundRepository(mongoDBService=mongo_service)
+    return AOCSService(aocs_round_repository=aocs_repository)

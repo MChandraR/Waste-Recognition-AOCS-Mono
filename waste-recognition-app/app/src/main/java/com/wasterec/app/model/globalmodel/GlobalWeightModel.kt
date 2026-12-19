@@ -18,6 +18,10 @@ data class GlobalWeightModel(
     val final_accuracy : Float,
     val local_accuracy : Float,
     val learning_rate : Float,
+    val round_id : String? = null,
+    val sampling_prob : Float? = null,
+    val client_weight : Float? = null,
+    val update_norm : Float? = null,
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true

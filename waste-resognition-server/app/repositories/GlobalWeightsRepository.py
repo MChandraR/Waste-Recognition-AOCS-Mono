@@ -8,14 +8,28 @@ class GlobalWeightsRepository:
         self.containerName = "global_weights"
         self.database = mongoDBService.get_db()[self.containerName]
 
-    async def fetchAll(self) :
-        return self.database.find()
-    
-    def fetchByField(self, field: str, value: str):
-        return self.database.find({field: value})
-    
-    def fetchByQuery(self, query: dict):
+    async def fetchAll(self, include_archive: bool = False):
+        query = {} if include_archive else {"archived": {"$ne": 1}}
         return self.database.find(query)
+    
+    def fetchByField(self, field: str, value: str, include_archive: bool = False):
+        query = {field: value}
+        if not include_archive:
+            query["archived"] = {"$ne": 1}
+        return self.database.find(query)
+    
+    def fetchByQuery(self, query: dict, include_archive: bool = False):
+        q = dict(query)
+        if not include_archive:
+            q["archived"] = {"$ne": 1}
+        return self.database.find(q)
+
+    def archive_all(self) -> int:
+        result = self.database.update_many(
+            {"archived": {"$ne": 1}},
+            {"$set": {"archived": 1}},
+        )
+        return result.modified_count
     
     async def createWeightEntry(self, newEntry : WeightUpdateModel ) -> WeightEntryModel:
         weight_entry = {

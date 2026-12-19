@@ -1,6 +1,7 @@
 package com.wasterec.app.feature.navigation.view
 
 import android.content.Context
+import com.wasterec.app.shared.components.InfoView
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
@@ -25,6 +26,9 @@ import com.wasterec.app.feature.importimage.viewmodel.ImportImageViewModel
 import com.wasterec.app.feature.login.view.LoginView
 import com.wasterec.app.feature.login.viewmodel.LoginViewModel
 import com.wasterec.app.feature.main.MainView
+import com.wasterec.app.feature.aocs_status.view.AOCSStatusView
+import com.wasterec.app.feature.aocs_status.viewmodel.AOCSStatusViewModel
+import com.wasterec.app.feature.aocs_status.viewmodel_factory.AOCSStatusViewModelFactory
 import com.wasterec.app.feature.modelload.view.ModelLoadView
 import com.wasterec.app.feature.modelload.viewmodel.ModelLoadViewModel
 import com.wasterec.app.feature.neural_search.NSView
@@ -56,7 +60,8 @@ fun NavigationView(
     trainingHistoryViewModel: TrainingHistoryViewModel,
     trainingHistoryDetailViewModel: TrainingHistoryDetailViewModel,
     nsViewModel : NSViewModel,
-    classifyViewModel : ClassifyViewModel
+    classifyViewModel : ClassifyViewModel,
+    aocsStatusViewModelFactory: AOCSStatusViewModelFactory
 ) {
     val startDestination = Destination.Splash
     var selectedDestination by rememberSaveable { mutableIntStateOf(0) }
@@ -66,7 +71,10 @@ fun NavigationView(
         startDestination = startDestination,
     ) {
         composable<Destination.Home> { MainView(homeViewModel, trainingHistoryViewModel) }
-        composable<Destination.Info>{  }
+        composable<Destination.Info> { InfoView() }
+        composable<Destination.AOCSStatus> {
+            AOCSStatusView(aocsStatusViewModelFactory.create(AOCSStatusViewModel::class.java))
+        }
         composable<Destination.Preprocess>{ DataProcessingView(dataestProcessingViewModel) }
         composable<Destination.Login>{ LoginView(loginViewModel) }
         composable<Destination.Splash>{ SplashView() }
@@ -83,6 +91,7 @@ fun NavigationView(
     }
 
 }
+
 
 
 

@@ -1,0 +1,327 @@
+import math
+import unittest
+import torch
+from bson import ObjectId
+
+from app.models.GlobalModel import GlobalModel
+from app.models.api_request.AOCSNormRequestModel import AOCSNormRequestModel
+from app.services.AOCSService import AOCSService
+
+
+class InMemoryAOCSRoundRepository:
+    def __init__(self):
+        self.rounds: list[dict] = []
+        self.config: dict | None = None
+
+    def get_active_round(self):
+        active = [
+            r
+            for r in self.rounds
+            if r["status"] in ("collecting_norms", "collecting_weights")
+        ]
+        return (
+            sorted(active, key=lambda r: r["round_number"], reverse=True)[0]
+            if active
+            else None
+        )
+
+    def get_latest_round(self):
+        return (
+            sorted(self.rounds, key=lambda r: r["round_number"], reverse=True)[0]
+            if self.rounds
+            else None
+        )
+
+    def get_by_id(self, round_id: str):
+        for r in self.rounds:
+            if str(r["_id"]) == str(round_id):
+                return r
+        return None
+
+    def create_round(self, round_doc: dict):
+        round_doc["_id"] = ObjectId()
+        self.rounds.append(round_doc)
+        return round_doc
+
+    def update_round(self, round_id: ObjectId, update_fields: dict):
+        r = self.get_by_id(str(round_id))
+        if r:
+            r.update(update_fields)
+
+    def upsert_participant(self, round_id: ObjectId, participant: dict):
+        r = self.get_by_id(str(round_id))
+        if not r:
+            return
+        for i, p in enumerate(r["participants"]):
+            if p["user_id"] == participant["user_id"]:
+                r["participants"][i] = participant
+                return
+        r["participants"].append(participant)
+
+    def mark_participant_weight_uploaded(
+        self, round_id: ObjectId, user_id: str, weight_id: str, training_id: str
+    ):
+        r = self.get_by_id(str(round_id))
+        if not r:
+            return
+        for p in r["participants"]:
+            if p["user_id"] == user_id:
+                p["weight_uploaded"] = True
+                p["weight_id"] = weight_id
+                p["training_id"] = training_id
+
+    def get_config(self):
+        return self.config
+
+    def save_config(self, config_doc: dict):
+        self.config = dict(config_doc)
+
+
+class FakeUserService:
+    def __init__(self, assigned_users: set[str]):
+        self.assigned_users = assigned_users
+
+    async def checkIfUserIsAssigned(self, user_id: str):
+        return (
+            {"_id": user_id, "is_assigned": True}
+            if user_id in self.assigned_users
+            else None
+        )
+
+    async def getUsersInfo(self, is_assigned=True):
+        return len(self.assigned_users)
+
+
+class FakeGlobalModelInfoService:
+    async def getModelInfo(self):
+        return {"model_version": "1.0.0"}
+
+
+class TestAOCSAlgorithm(unittest.TestCase):
+    def test_aocs_m_geq_n_returns_all_ones(self):
+        norms = [0.1, 0.5, 2.0]
+        probs, u_total, history = AOCSService.compute_aocs_probabilities(
+            weighted_norms=norms, expected_batch_size=3, j_max=4
+        )
+        self.assertEqual(probs, [1.0, 1.0, 1.0])
+        self.assertTrue(math.isclose(u_total, 2.6))
+        self.assertEqual(history, [])
+
+        probs_over, _, _ = AOCSService.compute_aocs_probabilities(
+            weighted_norms=norms, expected_batch_size=5, j_max=4
+        )
+        self.assertEqual(probs_over, [1.0, 1.0, 1.0])
+
+    def test_aocs_uniform_norms_returns_m_over_n(self):
+        norms = [1.0, 1.0, 1.0, 1.0]
+        probs, u_total, history = AOCSService.compute_aocs_probabilities(
+            weighted_norms=norms, expected_batch_size=2, j_max=4
+        )
+        self.assertTrue(math.isclose(u_total, 4.0))
+        for p in probs:
+            self.assertTrue(math.isclose(p, 0.5, rel_tol=1e-6))
+        self.assertTrue(math.isclose(sum(probs), 2.0, rel_tol=1e-6))
+        self.assertEqual(len(history), 1)
+        self.assertTrue(math.isclose(history[0]["C_k"], 1.0, rel_tol=1e-6))
+
+    def test_aocs_heterogeneous_norms_recalibrates_to_budget_m(self):
+        norms = [100.0, 2.0, 3.0, 5.0]
+        m = 2
+        probs, u_total, history = AOCSService.compute_aocs_probabilities(
+            weighted_norms=norms, expected_batch_size=m, j_max=4
+        )
+        self.assertTrue(math.isclose(u_total, 110.0))
+        self.assertEqual(probs[0], 1.0)
+        self.assertTrue(math.isclose(probs[1], 0.2, rel_tol=1e-5))
+        self.assertTrue(math.isclose(probs[2], 0.3, rel_tol=1e-5))
+        self.assertTrue(math.isclose(probs[3], 0.5, rel_tol=1e-5))
+        self.assertTrue(math.isclose(sum(probs), float(m), rel_tol=1e-5))
+        self.assertTrue(all(0.0 <= p <= 1.0 for p in probs))
+        self.assertGreaterEqual(len(history), 1)
+        self.assertGreater(history[0]["C_k"], 1.0)
+
+    def test_aocs_zero_norms_fallback_uniform(self):
+        norms = [0.0, 0.0, 0.0, 0.0]
+        probs, u_total, history = AOCSService.compute_aocs_probabilities(
+            weighted_norms=norms, expected_batch_size=2, j_max=4
+        )
+        self.assertEqual(u_total, 0.0)
+        self.assertEqual(probs, [0.5, 0.5, 0.5, 0.5])
+        self.assertEqual(history, [])
+
+    def test_aocs_empty_input(self):
+        probs, u_total, history = AOCSService.compute_aocs_probabilities(
+            weighted_norms=[], expected_batch_size=2, j_max=4
+        )
+        self.assertEqual(probs, [])
+        self.assertEqual(u_total, 0.0)
+        self.assertEqual(history, [])
+
+    def test_compute_client_weights(self):
+        weights = AOCSService.compute_client_weights([10, 30, 60])
+        self.assertEqual([round(w, 4) for w in weights], [0.1, 0.3, 0.6])
+        self.assertTrue(math.isclose(sum(weights), 1.0))
+
+        uniform = AOCSService.compute_client_weights([0, 0])
+        self.assertEqual(uniform, [0.5, 0.5])
+
+    def test_independent_bernoulli_sampling_bounds(self):
+        selected = AOCSService.sample_clients([1.0, 0.0, 1.0, 0.0], seed=42)
+        self.assertEqual(selected, [True, False, True, False])
+
+    def test_fedavg_aocs_full_participation_equals_standard_fedavg(self):
+        torch.manual_seed(0)
+        w_global = torch.randn(6, 1280)
+        b_global = torch.randn(6)
+        global_state = {
+            "classifier.1.weight": w_global.clone(),
+            "classifier.1.bias": b_global.clone(),
+        }
+
+        w1, b1 = w_global - 0.1 * torch.randn(6, 1280), b_global - 0.1 * torch.randn(6)
+        w2, b2 = w_global - 0.2 * torch.randn(6, 1280), b_global - 0.2 * torch.randn(6)
+
+        client_updates = [
+            {
+                "state_dict": {"classifier.1.weight": w1, "classifier.1.bias": b1},
+                "client_weight": 0.25,
+                "sampling_prob": 1.0,
+            },
+            {
+                "state_dict": {"classifier.1.weight": w2, "classifier.1.bias": b2},
+                "client_weight": 0.75,
+                "sampling_prob": 1.0,
+            },
+        ]
+
+        updated = GlobalModel.compute_aocs_fedavg_state_dict(
+            global_state_dict=global_state,
+            client_updates=client_updates,
+            eta_g=1.0,
+        )
+
+        expected_w = 0.25 * w1 + 0.75 * w2
+        expected_b = 0.25 * b1 + 0.75 * b2
+        self.assertTrue(torch.allclose(updated["classifier.1.weight"], expected_w, atol=1e-5))
+        self.assertTrue(torch.allclose(updated["classifier.1.bias"], expected_b, atol=1e-5))
+
+    def test_fedavg_aocs_empty_selection_keeps_global_model(self):
+        w_global = torch.ones(6, 1280)
+        b_global = torch.ones(6)
+        global_state = {
+            "classifier.1.weight": w_global.clone(),
+            "classifier.1.bias": b_global.clone(),
+        }
+        updated = GlobalModel.compute_aocs_fedavg_state_dict(
+            global_state_dict=global_state,
+            client_updates=[],
+            eta_g=1.0,
+        )
+        self.assertTrue(torch.equal(updated["classifier.1.weight"], w_global))
+        self.assertTrue(torch.equal(updated["classifier.1.bias"], b_global))
+
+    def test_fedavg_aocs_unbiased_expectation(self):
+        w_global = torch.zeros(2, 2)
+        b_global = torch.zeros(2)
+        global_state = {"classifier.1.weight": w_global, "classifier.1.bias": b_global}
+
+        clients = [
+            (torch.full((2, 2), -1.0), torch.full((2,), -1.0), 0.2, 0.4),
+            (torch.full((2, 2), -2.0), torch.full((2,), -2.0), 0.3, 0.6),
+            (torch.full((2, 2), -4.0), torch.full((2,), -4.0), 0.5, 1.0),
+        ]
+
+        full_w = sum(w * y_w for y_w, _, w, _ in clients)
+        full_b = sum(w * y_b for _, y_b, w, _ in clients)
+
+        expected_w = torch.zeros(2, 2)
+        expected_b = torch.zeros(2)
+        for mask in range(8):
+            subset_prob = 1.0
+            selected_updates = []
+            for idx, (y_w, y_b, w_i, p_i) in enumerate(clients):
+                in_subset = bool((mask >> idx) & 1)
+                subset_prob *= p_i if in_subset else (1.0 - p_i)
+                if in_subset:
+                    selected_updates.append(
+                        {
+                            "state_dict": {
+                                "classifier.1.weight": y_w,
+                                "classifier.1.bias": y_b,
+                            },
+                            "client_weight": w_i,
+                            "sampling_prob": p_i,
+                        }
+                    )
+            if subset_prob == 0.0:
+                continue
+            res = GlobalModel.compute_aocs_fedavg_state_dict(
+                global_state, selected_updates, eta_g=1.0
+            )
+            expected_w += subset_prob * res["classifier.1.weight"]
+            expected_b += subset_prob * res["classifier.1.bias"]
+
+        self.assertTrue(torch.allclose(expected_w, full_w, atol=1e-5))
+        self.assertTrue(torch.allclose(expected_b, full_b, atol=1e-5))
+
+
+class TestAOCSRoundLifecycle(unittest.IsolatedAsyncioTestCase):
+    async def test_aocs_round_full_lifecycle(self):
+        repo = InMemoryAOCSRoundRepository()
+        repo.save_config(
+            {"enable_aocs": True, "expected_batch_size": 1, "j_max": 4, "eta_g": 1.0}
+        )
+        service = AOCSService(repo)
+        user_service = FakeUserService({"u1", "u2"})
+        model_info_service = FakeGlobalModelInfoService()
+
+        code1, _, data1 = await service.submit_client_norm(
+            user_id="u1",
+            payload=AOCSNormRequestModel(
+                num_sample=100, update_norm=10.0, model_version="1.0.0"
+            ),
+            user_service=user_service,
+            global_model_info_service=model_info_service,
+        )
+        self.assertEqual(code1, 201)
+        self.assertEqual(data1["round_status"], "collecting_norms")
+        self.assertIsNone(data1["selected"])
+
+        code2, _, data2 = await service.submit_client_norm(
+            user_id="u2",
+            payload=AOCSNormRequestModel(
+                num_sample=100, update_norm=0.0, model_version="1.0.0"
+            ),
+            user_service=user_service,
+            global_model_info_service=model_info_service,
+        )
+        self.assertEqual(code2, 201)
+        self.assertEqual(data2["round_status"], "collecting_weights")
+        self.assertFalse(data2["selected"])
+        self.assertTrue(math.isclose(data2["sampling_prob"], 0.0))
+
+        status_u1 = await service.get_client_status("u1", user_service)
+        self.assertTrue(status_u1["selected"])
+        self.assertTrue(math.isclose(status_u1["sampling_prob"], 1.0))
+
+        round_id = status_u1["round_id"]
+
+        _, _, err_u2 = service.validate_and_get_selected_participant(round_id, "u2")
+        self.assertIsNotNone(err_u2)
+
+        _, p_u1, err_u1 = service.validate_and_get_selected_participant(round_id, "u1")
+        self.assertIsNone(err_u1)
+        self.assertEqual(p_u1["sampling_prob"], 1.0)
+
+        ready = service.mark_weight_uploaded_and_check_ready(round_id, "u1", "w1", "t1")
+        self.assertTrue(ready)
+
+        service.mark_round_completed(round_id)
+        summary = service.get_current_round_summary()
+        self.assertEqual(summary["status"], "completed")
+        self.assertEqual(summary["selected_count"], 1)
+        self.assertEqual(summary["uploaded_weight_count"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

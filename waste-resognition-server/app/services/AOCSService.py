@@ -1,0 +1,453 @@
+from typing import Optional
+from bson import ObjectId
+
+from app.models.api_request.AOCSNormRequestModel import (
+    AOCSConfigRequestModel,
+    AOCSNormRequestModel,
+)
+from app.repositories.AOCSRoundRepository import AOCSRoundRepository
+from app.services.GlobalModelInfoService import GlobalModelInfoService
+from app.services.UserService import UserService
+from app.utils.DateTimeUtil import get_current_timestamp
+from app.config import settings
+from app.fl_core.aocs import (
+    compute_aocs_probabilities as fl_compute_aocs_probabilities,
+    compute_client_weights as fl_compute_client_weights,
+    sample_clients as fl_sample_clients,
+)
+
+
+class AOCSService:
+    """
+    Implementasi Algorithm 2 (Approximate Optimal Client Sampling / AOCS)
+    berdasarkan Chen, Horváth, & Richtárik (TMLR 2022).
+
+    Default konfigurasi diambil dari `config.settings` (terpusat di config.py),
+    yang load dari .env / environment variables.
+
+    Logika matematika murni (Algorithm 2 & 3) di-delegasi ke `fl_core/`
+    untuk memisahkan komponen algoritma dari lapisan orchestrasi service.
+    """
+
+    def __init__(self, aocs_round_repository: AOCSRoundRepository):
+        self.repository = aocs_round_repository
+        self.default_enable_aocs = settings.enable_aocs
+        self.default_expected_batch_size = settings.aocs_expected_batch_size
+        self.default_j_max = settings.aocs_j_max
+        self.default_eta_g = settings.aocs_eta_g
+
+    # ------------------------------------------------------------------
+    # Pure Mathematical Core — Algorithm 2 (Chen et al., TMLR 2022)
+    # Delegates to fl_core.aocs
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def compute_client_weights(num_samples: list[int]) -> list[float]:
+        """Menghitung bobot w_i = n_i / sum(n_j) dengan sum(w_i) = 1."""
+        return fl_compute_client_weights(num_samples)
+
+    @staticmethod
+    def compute_aocs_probabilities(
+        weighted_norms: list[float],
+        expected_batch_size: int,
+        j_max: int = 4,
+    ) -> tuple[list[float], float, list[dict]]:
+        """
+        Algorithm 2: Approximate Optimal Client Sampling (AOCS).
+
+        Delegates to fl_core.aocs.compute_aocs_probabilities.
+
+        Args:
+            weighted_norms: list u_i^k = w_i * ||U_i^k||_2 untuk setiap client i = 1..n.
+            expected_batch_size: target ekspektasi jumlah client terpilih m (1 <= m <= n).
+            j_max: maksimum iterasi kalibrasi probabilitas (default 4 sesuai paper).
+
+        Returns:
+            (probabilities, u_total, calibration_history)
+        """
+        return fl_compute_aocs_probabilities(
+            weighted_norms=weighted_norms,
+            expected_batch_size=expected_batch_size,
+            j_max=j_max,
+        )
+
+    @staticmethod
+    def sample_clients(
+        probabilities: list[float],
+        seed: Optional[int] = None,
+    ) -> list[bool]:
+        """
+        Independent Bernoulli sampling: client i terpilih secara independen
+        dengan probabilitas p_i^k.
+
+        Delegates to fl_core.aocs.sample_clients.
+        """
+        return fl_sample_clients(probabilities=probabilities, seed=seed)
+
+    # ------------------------------------------------------------------
+    # Configuration Management
+    # ------------------------------------------------------------------
+
+    def get_config(self) -> dict:
+        stored = self.repository.get_config()
+        if stored:
+            return {
+                "enable_aocs": bool(stored.get("enable_aocs", self.default_enable_aocs)),
+                "expected_batch_size": int(
+                    stored.get("expected_batch_size", self.default_expected_batch_size)
+                ),
+                "j_max": int(stored.get("j_max", self.default_j_max)),
+                "eta_g": float(stored.get("eta_g", self.default_eta_g)),
+            }
+        return {
+            "enable_aocs": self.default_enable_aocs,
+            "expected_batch_size": self.default_expected_batch_size,
+            "j_max": self.default_j_max,
+            "eta_g": self.default_eta_g,
+        }
+
+    def update_config(self, request: AOCSConfigRequestModel) -> dict:
+        current = self.get_config()
+        if request.enable_aocs is not None:
+            current["enable_aocs"] = request.enable_aocs
+        if request.expected_batch_size is not None:
+            current["expected_batch_size"] = request.expected_batch_size
+        if request.j_max is not None:
+            current["j_max"] = request.j_max
+        if request.eta_g is not None:
+            current["eta_g"] = request.eta_g
+        self.repository.save_config(current)
+        return current
+
+    # ------------------------------------------------------------------
+    # Round Lifecycle Orchestration
+    # ------------------------------------------------------------------
+
+    async def get_or_create_active_round(
+        self, global_model_info_service: GlobalModelInfoService
+    ) -> dict:
+        active = self.repository.get_active_round()
+        if active:
+            return active
+
+        config = self.get_config()
+        latest = self.repository.get_latest_round()
+        next_round_number = (latest["round_number"] + 1) if latest else 1
+
+        model_info = await global_model_info_service.getModelInfo()
+        model_version = model_info.get("model_version", "-") if model_info else "-"
+
+        new_round = {
+            "round_number": next_round_number,
+            "model_version": model_version,
+            "status": "collecting_norms",
+            "expected_batch_size": config["expected_batch_size"],
+            "j_max": config["j_max"],
+            "eta_g": config["eta_g"],
+            "u_total": 0.0,
+            "calibration_history": [],
+            "participants": [],
+            "created_at": get_current_timestamp(),
+            "completed_at": None,
+        }
+        return self.repository.create_round(new_round)
+
+    async def submit_client_norm(
+        self,
+        user_id: str,
+        payload: AOCSNormRequestModel,
+        user_service: UserService,
+        global_model_info_service: GlobalModelInfoService,
+    ) -> tuple[int, str, Optional[dict]]:
+        is_assigned = await user_service.checkIfUserIsAssigned(user_id=user_id)
+        if is_assigned is None:
+            return 403, "User is not eligible or assigned for training.", None
+
+        active_round = await self.get_or_create_active_round(global_model_info_service)
+        if active_round["status"] != "collecting_norms":
+            return (
+                409,
+                f"Active round #{active_round['round_number']} is already in '{active_round['status']}' phase.",
+                None,
+            )
+
+        participant_entry = {
+            "user_id": user_id,
+            "num_sample": payload.num_sample,
+            "update_norm": float(payload.update_norm),
+            "model_version": payload.model_version,
+            "label_count": payload.label_count,
+            "init_loss": payload.init_loss,
+            "final_loss": payload.final_loss,
+            "training_loss": payload.training_loss,
+            "training_time": payload.training_time,
+            "memory_usage": payload.memory_usage,
+            "energy_usage": payload.energy_usage,
+            "init_accuracy": payload.init_accuracy,
+            "final_accuracy": payload.final_accuracy,
+            "local_accuracy": payload.local_accuracy,
+            "learning_rate": payload.learning_rate,
+            "client_weight": None,
+            "weighted_norm": None,
+            "sampling_prob": None,
+            "selected": None,
+            "weight_uploaded": False,
+            "weight_id": None,
+            "training_id": None,
+            "submitted_at": get_current_timestamp(),
+        }
+
+        self.repository.upsert_participant(active_round["_id"], participant_entry)
+
+        # Reload round to check if all assigned clients have submitted their norms
+        updated_round = self.repository.get_by_id(str(active_round["_id"]))
+        target_count = await user_service.getUsersInfo(is_assigned=True)
+        submitted_count = len(updated_round.get("participants", []))
+
+        if target_count > 0 and submitted_count >= target_count:
+            _, _, updated_round = self._execute_sampling_on_round(updated_round)
+
+        participant = self._find_participant(updated_round, user_id)
+        response_data = {
+            "round_id": str(updated_round["_id"]),
+            "round_number": updated_round["round_number"],
+            "round_status": updated_round["status"],
+            "norm_submitted": True,
+            "selected": participant.get("selected") if participant else None,
+            "sampling_prob": participant.get("sampling_prob") if participant else None,
+            "client_weight": participant.get("client_weight") if participant else None,
+            "submitted_norm_count": len(updated_round.get("participants", [])),
+            "target_participant_count": target_count,
+        }
+        return 201, "Update norm submitted successfully.", response_data
+
+    def _execute_sampling_on_round(
+        self, round_doc: dict, seed: Optional[int] = None
+    ) -> tuple[int, str, dict]:
+        participants = round_doc.get("participants", [])
+        if not participants:
+            return 400, "No participant norms submitted yet.", round_doc
+
+        num_samples = [p["num_sample"] for p in participants]
+        raw_norms = [p["update_norm"] for p in participants]
+        client_weights = self.compute_client_weights(num_samples)
+        weighted_norms = [w * norm for w, norm in zip(client_weights, raw_norms)]
+
+        probs, u_total, calibration_history = self.compute_aocs_probabilities(
+            weighted_norms=weighted_norms,
+            expected_batch_size=round_doc["expected_batch_size"],
+            j_max=round_doc["j_max"],
+        )
+        selections = self.sample_clients(probs, seed=seed)
+
+        for idx, participant in enumerate(participants):
+            participant["client_weight"] = float(client_weights[idx])
+            participant["weighted_norm"] = float(weighted_norms[idx])
+            participant["sampling_prob"] = float(probs[idx])
+            participant["selected"] = bool(selections[idx])
+
+        selected_count = sum(1 for s in selections if s)
+        # Edge case: S^k empty -> round completes immediately with no global model change
+        new_status = "collecting_weights" if selected_count > 0 else "completed"
+        completed_at = get_current_timestamp() if new_status == "completed" else None
+
+        update_fields = {
+            "status": new_status,
+            "u_total": u_total,
+            "calibration_history": calibration_history,
+            "participants": participants,
+            "completed_at": completed_at,
+        }
+        self.repository.update_round(round_doc["_id"], update_fields)
+        round_doc.update(update_fields)
+        return 200, "AOCS client sampling executed successfully.", round_doc
+
+    async def trigger_sampling_for_active_round(
+        self, seed: Optional[int] = None
+    ) -> tuple[int, str, Optional[dict]]:
+        active_round = self.repository.get_active_round()
+        if not active_round:
+            return 404, "No active AOCS round found.", None
+        if active_round["status"] != "collecting_norms":
+            return (
+                409,
+                f"Active round #{active_round['round_number']} is already in '{active_round['status']}' phase.",
+                self.format_round_summary(active_round),
+            )
+        status_code, message, updated = self._execute_sampling_on_round(active_round, seed=seed)
+        return status_code, message, self.format_round_summary(updated)
+
+    async def get_client_status(
+        self, user_id: str, user_service: UserService
+    ) -> dict:
+        config = self.get_config()
+        target_count = await user_service.getUsersInfo(is_assigned=True)
+        active_round = self.repository.get_active_round()
+
+        if not active_round:
+            # Check latest completed round so client knows if its round already finished
+            latest = self.repository.get_latest_round()
+            if latest:
+                p = self._find_participant(latest, user_id)
+                if p:
+                    return {
+                        "round_id": str(latest["_id"]),
+                        "round_number": latest["round_number"],
+                        "round_status": latest["status"],
+                        "enable_aocs": config["enable_aocs"],
+                        "norm_submitted": True,
+                        "selected": p.get("selected"),
+                        "sampling_prob": p.get("sampling_prob"),
+                        "client_weight": p.get("client_weight"),
+                        "weight_uploaded": bool(p.get("weight_uploaded", False)),
+                        "expected_batch_size": latest.get("expected_batch_size"),
+                        "submitted_norm_count": len(latest.get("participants", [])),
+                        "target_participant_count": target_count,
+                    }
+
+            return {
+                "round_id": None,
+                "round_number": None,
+                "round_status": "no_active_round",
+                "enable_aocs": config["enable_aocs"],
+                "norm_submitted": False,
+                "selected": None,
+                "sampling_prob": None,
+                "client_weight": None,
+                "weight_uploaded": False,
+                "expected_batch_size": config["expected_batch_size"],
+                "submitted_norm_count": 0,
+                "target_participant_count": target_count,
+            }
+
+        participant = self._find_participant(active_round, user_id)
+        return {
+            "round_id": str(active_round["_id"]),
+            "round_number": active_round["round_number"],
+            "round_status": active_round["status"],
+            "enable_aocs": config["enable_aocs"],
+            "norm_submitted": participant is not None,
+            "selected": participant.get("selected") if participant else None,
+            "sampling_prob": participant.get("sampling_prob") if participant else None,
+            "client_weight": participant.get("client_weight") if participant else None,
+            "weight_uploaded": bool(participant.get("weight_uploaded", False)) if participant else False,
+            "expected_batch_size": active_round.get("expected_batch_size"),
+            "submitted_norm_count": len(active_round.get("participants", [])),
+            "target_participant_count": target_count,
+        }
+
+    def validate_and_get_selected_participant(
+        self, round_id: str, user_id: str
+    ) -> tuple[Optional[dict], Optional[dict], Optional[str]]:
+        round_doc = self.repository.get_by_id(round_id)
+        if not round_doc:
+            return None, None, "AOCS round not found."
+        if round_doc["status"] != "collecting_weights":
+            return None, None, f"AOCS round is in '{round_doc['status']}' state, not accepting weights."
+        participant = self._find_participant(round_doc, user_id)
+        if not participant:
+            return None, None, "User did not submit norm for this AOCS round."
+        if not participant.get("selected"):
+            return None, None, "User was not selected by AOCS for this round; weight upload skipped."
+        if participant.get("weight_uploaded"):
+            return None, None, "User has already uploaded weights for this AOCS round."
+        return round_doc, participant, None
+
+    def mark_weight_uploaded_and_check_ready(
+        self, round_id: str, user_id: str, weight_id: str, training_id: str
+    ) -> bool:
+        obj_id = ObjectId(round_id)
+        self.repository.mark_participant_weight_uploaded(obj_id, user_id, weight_id, training_id)
+        round_doc = self.repository.get_by_id(round_id)
+        if not round_doc:
+            return False
+        selected_participants = [p for p in round_doc.get("participants", []) if p.get("selected")]
+        if not selected_participants:
+            return False
+        return all(p.get("weight_uploaded") for p in selected_participants)
+
+    def mark_round_completed(self, round_id: str):
+        if round_id and ObjectId.is_valid(round_id):
+            self.repository.update_round(
+                ObjectId(round_id),
+                {"status": "completed", "completed_at": get_current_timestamp()},
+            )
+
+    def get_current_round_summary(self, include_archive: bool = False) -> Optional[dict]:
+        round_doc = (
+            self.repository.get_active_round(include_archive=include_archive)
+            or self.repository.get_latest_round(include_archive=include_archive)
+        )
+        if not round_doc:
+            return None
+        return self.format_round_summary(round_doc)
+
+    def reset_rounds(self, s3_service=None) -> dict:
+        from datetime import datetime, timezone
+        from app.utils.StorageUtil import is_s3_enabled, reset_local_storage
+
+        db = self.repository.mongoDBService.get_db()
+        collections_to_archive = [
+            "aocs_rounds",
+            "global_weights",
+            "global_model_info",
+            "model_evaluation",
+            "training_sessions",
+            "classifier_params",
+        ]
+        archived_counts = {}
+        for col_name in collections_to_archive:
+            res = db[col_name].update_many(
+                {"archived": {"$ne": 1}},
+                {"$set": {"archived": 1}},
+            )
+            archived_counts[col_name] = res.modified_count
+
+        if is_s3_enabled() and s3_service is not None:
+            timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+            moved_models = s3_service.move_prefix("models", f"archived/{timestamp}/models")
+            moved_datasets = s3_service.move_prefix("datasets", f"archived/{timestamp}/datasets")
+            restored_models = s3_service.copy_prefix("base_model", "models")
+            storage_info = {
+                "mode": "s3",
+                "timestamp": timestamp,
+                "moved_models": moved_models,
+                "moved_datasets": moved_datasets,
+                "restored_base_model": restored_models,
+            }
+        else:
+            storage_info = reset_local_storage()
+
+        return {
+            "next_round_number": 1,
+            "archived_counts": archived_counts,
+            "storage": storage_info,
+        }
+
+    @staticmethod
+    def _find_participant(round_doc: dict, user_id: str) -> Optional[dict]:
+        for p in round_doc.get("participants", []):
+            if p.get("user_id") == user_id:
+                return p
+        return None
+
+    @staticmethod
+    def format_round_summary(round_doc: dict) -> dict:
+        participants = round_doc.get("participants", [])
+        return {
+            "round_id": str(round_doc["_id"]),
+            "round_number": round_doc["round_number"],
+            "model_version": round_doc.get("model_version", "-"),
+            "status": round_doc["status"],
+            "expected_batch_size": round_doc["expected_batch_size"],
+            "j_max": round_doc["j_max"],
+            "eta_g": round_doc.get("eta_g", 1.0),
+            "total_participants": len(participants),
+            "selected_count": sum(1 for p in participants if p.get("selected")),
+            "uploaded_weight_count": sum(1 for p in participants if p.get("weight_uploaded")),
+            "u_total": float(round_doc.get("u_total", 0.0)),
+            "calibration_history": round_doc.get("calibration_history", []),
+            "participants": participants,
+            "created_at": round_doc.get("created_at"),
+            "completed_at": round_doc.get("completed_at"),
+        }

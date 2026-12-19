@@ -21,3 +21,8 @@ waste-recognition-app/.kotlin/
 waste-recognition-app/build/
 waste-recognition-app/app/build/
 waste-recognition-app/local.properties
+
+
+.agents
+.context
+context

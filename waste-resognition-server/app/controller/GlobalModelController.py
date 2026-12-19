@@ -21,6 +21,7 @@ from app.services.TrainingSessionService import TrainingSessionService
 from app.services.ModelEvaluationService import ModelEvaluationService
 from app.services.UserService import UserService
 from app.services.ClassifierParamService import ClassifierParamService
+from app.services.AOCSService import AOCSService
 from app.models.RawWeightModel import RawWeightModel
 from fastapi.concurrency import run_in_threadpool
 
@@ -31,9 +32,12 @@ class GlobalModelController:
 
     #Fungsi for donwload classifier weights and bias
     @staticmethod
-    async def getCurrentWeightForClient(response : Response, classifierParamService : ClassifierParamService,  auth : HTTPAuthorizationCredentials = None):
+    async def getCurrentWeightForClient(response : Response, classifierParamService : ClassifierParamService, globalModel : GlobalModel = None, auth : HTTPAuthorizationCredentials = None):
         verify_jwt_access_token(auth)
         classifierParams = await classifierParamService.getLatestClassifierParam()
+        if classifierParams is None and globalModel is not None:
+            await globalModel.saveClassifierParams()
+            classifierParams = await classifierParamService.getLatestClassifierParam()
         response.status_code = status.HTTP_200_OK if classifierParams else status.HTTP_400_BAD_REQUEST
         return ResponseBody[ClassifierParamModel](
             status=response.status_code,
@@ -63,10 +67,10 @@ class GlobalModelController:
         )
 
     @staticmethod
-    async def update_param(response :Response, data: WeightUpdateModel, globalModelService : GlobalModelService, trainingSessionService : TrainingSessionService, globalModelInfoService : GlobalModelInfoService, userService : UserService, globalModel : GlobalModel, auth : HTTPAuthorizationCredentials = None):
+    async def update_param(response :Response, data: WeightUpdateModel, globalModelService : GlobalModelService, trainingSessionService : TrainingSessionService, globalModelInfoService : GlobalModelInfoService, userService : UserService, globalModel : GlobalModel, auth : HTTPAuthorizationCredentials = None, aocsService : AOCSService = None):
         userId = verify_jwt_access_token(auth)
        
-        status_code, message, data = await globalModelService.addUpdatedWeightToQueue(userId,  param=data, trainingSessionService=trainingSessionService, globalModelInfoService=globalModelInfoService, userService=userService,  globalModel = globalModel)
+        status_code, message, data = await globalModelService.addUpdatedWeightToQueue(userId,  param=data, trainingSessionService=trainingSessionService, globalModelInfoService=globalModelInfoService, userService=userService,  globalModel = globalModel, aocsService=aocsService)
         response.status_code = status_code
 
         return ResponseBody[WeightAddResponse](
@@ -109,9 +113,9 @@ class GlobalModelController:
        
     
     @staticmethod
-    async def updateGlobalModel(response : Response, globalModelService : GlobalModelService, trainingSessionService : TrainingSessionService, globalModelInfoService :GlobalModelInfoService,  globalModel : getGlobalModel, auth : HTTPAuthorizationCredentials):
+    async def updateGlobalModel(response : Response, globalModelService : GlobalModelService, trainingSessionService : TrainingSessionService, globalModelInfoService :GlobalModelInfoService,  globalModel : getGlobalModel, auth : HTTPAuthorizationCredentials, aocsService : AOCSService = None):
         verify_jwt_access_token(auth, adminonly=True)
-        status_code, message = await globalModelService.updateGlobalModel(trainingSessionService,globalModelInfoService, globalModel)
+        status_code, message = await globalModelService.updateGlobalModel(trainingSessionService,globalModelInfoService, globalModel, aocsService=aocsService)
         response.status_code = status_code
         return ResponseBody(
             status=response.status_code,
@@ -129,8 +133,8 @@ class GlobalModelController:
             model_name="EfficientNetB0",
             model_version=str(globalModelnfo["model_version"]),
             accuracy=str(evaluationResult["accuracy"]),
-            f1_score=str(evaluationResult.get("f1_score", "_")),
-            error_rate=str(evaluationResult.get("error_rate", "-")),
+            f1_score=str(evaluationResult.get("f1_score", 0)),
+            error_rate=str(evaluationResult.get("error_rate", 0)),
             last_updated=str(evaluationResult["timestamp"] )
         ))
         response.status_code = status.HTTP_200_OK if evaluationResult else status.HTTP_500_INTERNAL_SERVER_ERROR

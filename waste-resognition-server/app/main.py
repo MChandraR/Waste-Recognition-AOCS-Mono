@@ -16,6 +16,7 @@ try:
     print("-> Standard libraries & FastAPI imported successfully.")
 
     from app.api.router import router
+    from app.api.route.evaluation import router as evaluation_router
     from app.services.MongoDBServices import MongoDBService
     from app.services.GoogleCloudService import GoogleCloudService
     from app.api.error import setupErroorHandlers
@@ -23,6 +24,7 @@ try:
     from app.services.S3_service import S3Service
     from app.services.ClassifierParamService import ClassifierParamService
     from app.repositories.ClassifierParamRepository import ClassifierParamRepository
+    from app.seeders.user_seeder import seed_admin_user
     print("-> Custom app modules imported successfully.")
 except Exception as e:
     print(f"!!! [CRITICAL ERROR] Failed during imports: {e}")
@@ -45,6 +47,10 @@ try:
 
             mongo_service = MongoDBService() 
             print(">>> [LIFESPAN] MongoDBService initialized.")
+
+            if os.getenv("AUTO_SEED_ADMIN", "true").lower() == "true":
+                seed_result = seed_admin_user(mongo_service=mongo_service)
+                print(f">>> [LIFESPAN] Admin seeder: {seed_result}")
 
             classifierParamService = ClassifierParamService(ClassifierParamRepository(mongoDBSevice=mongo_service))
             globalModelInfoService = GlobalModelInfoService(GlobalModelInfoRepository(mongoDBService=mongo_service))
@@ -95,6 +101,7 @@ try:
     print("-> CORS Middleware added.")
 
     app.include_router(router)
+    app.include_router(evaluation_router)
     setupErroorHandlers(app)
     print("-> Router & Error Handlers attached.")
 

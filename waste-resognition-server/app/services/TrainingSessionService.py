@@ -120,9 +120,12 @@ class TrainingSessionService:
         return mongo_to_dict(pending_sessions)
 
     async def fetchIdandLabelCountOfPendingSession(self) :
-        # Hanya ambil field weight_id supaya bisa mencocokkan global_weights._id
-        cursor = self.training_repository.fetchByQueryandField({"status": "pending"}, {"weight_id": 1, "num_data" : 1})
-        pending_sessions =list(cursor)
+        # Ambil field weight_id, num_data, serta metadata AOCS (jika ada)
+        cursor = self.training_repository.fetchByQueryandField(
+            {"status": "pending"},
+            {"weight_id": 1, "num_data": 1, "round_id": 1, "sampling_prob": 1, "client_weight": 1},
+        )
+        pending_sessions = list(cursor)
         return mongo_to_dict(pending_sessions)
     
     async def updateSessionStatus(self, session_id : List[ObjectId], new_status: str):
