@@ -27,6 +27,7 @@ import com.wasterec.app.manager.DatasetManager
 import com.wasterec.app.manager.EfficientNetB0
 import com.wasterec.app.manager.FileManager
 import com.wasterec.app.manager.JsonFileManager
+import com.wasterec.app.manager.TrainingWorkerManager
 import com.wasterec.app.model.ClassifierWeightModel
 import com.wasterec.app.model.Destination
 import com.wasterec.app.model.ModelConfiguration
@@ -38,10 +39,12 @@ import com.wasterec.app.repositories.GlobalModelRepository
 import com.wasterec.app.services.SharedPreferenceService
 import com.wasterec.app.utils.encodeWeightsToBase64
 import com.wasterec.app.utils.floatArrayToBase64
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
@@ -93,33 +96,55 @@ class TrainingViewModel(
     }
 
     @RequiresApi(Build.VERSION_CODES.O)
-    fun reInit() {
-        currentEpoch.value = 0
-        aocsStatusMessage.value = ""
-        listOfPendingTrainingData.clear()
-        modelProducer.value = CartesianChartModelProducer()
-        modelAccuracy.intValue = getModelAccuracy()
-        totalDatasetCount.intValue = datasetManager.value.getDataSize()
-        datasetManager.value.getEachLabelCount().forEachIndexed { idx, value ->
-            totalLabelCount[idx] = value
+    fun reInit(): Boolean {
+        if (TrainingWorkerManager.isTrainingRunning()) {
+            isTraining.value = true
+            return false
         }
 
-        val backboneModelFile = File(app.baseContext.filesDir, "Backbone.ptl")
-        if (backboneModelFile.exists()) {
-            efficientNetB0 = EfficientNetB0(app.baseContext, "Backbone.ptl")
-        }
+        val started = TrainingWorkerManager.startTrainingIfIdle {
+            try {
+                withContext(Dispatchers.Main) {
+                    isTraining.value = true
+                    currentEpoch.value = 0
+                    aocsStatusMessage.value = ""
+                    listOfPendingTrainingData.clear()
+                    backgroundLossList.clear()
+                    lossList.clear()
+                    modelProducer.value = CartesianChartModelProducer()
+                    modelAccuracy.intValue = getModelAccuracy()
+                    totalDatasetCount.intValue = datasetManager.value.getDataSize()
+                    datasetManager.value.getEachLabelCount().forEachIndexed { idx, value ->
+                        totalLabelCount[idx] = value
+                    }
+                }
 
-        CoroutineScope(Dispatchers.IO).launch {
-            val newClassifierParam: ClassifierWeightModel? = classifierWeightFileManager.loadClassifierParamFromFile()
-            newClassifierParam?.let { newParam ->
-                efficientNetB0?.setClassifierWeightAndBias(newParam.weights, newParam.bias)
+                val backboneModelFile = File(app.baseContext.filesDir, "Backbone.ptl")
+                if (backboneModelFile.exists()) {
+                    efficientNetB0 = EfficientNetB0(app.baseContext, "Backbone.ptl")
+                }
+
+                val newClassifierParam: ClassifierWeightModel? = classifierWeightFileManager.loadClassifierParamFromFile()
+                newClassifierParam?.let { newParam ->
+                    efficientNetB0?.setClassifierWeightAndBias(newParam.weights, newParam.bias)
+                }
+                startLocalTraining()
+                modelProducer.value.runTransaction { }
+            } catch (e: Exception) {
+                println("Error dalam global training worker: ${e.message}")
+                updateAOCSMessage("Terjadi kesalahan saat training: ${e.message}")
+            } finally {
+                datasetManager.value.lockTrainingDataFromPreprocessing = false
+                withContext(Dispatchers.Main) {
+                    isTraining.value = false
+                }
             }
-            startLocalTraining()
-            modelProducer.value.runTransaction { }
         }
 
-        backgroundLossList.clear()
-        lossList.clear()
+        if (started) {
+            isTraining.value = true
+        }
+        return started
     }
 
     fun savePendingTrainingData(globalWeight: List<GlobalWeightModel>) {
@@ -200,97 +225,105 @@ class TrainingViewModel(
     }
 
     @RequiresApi(Build.VERSION_CODES.O)
-    fun startLocalTraining() {
-        isTraining.value = true
-        aocsStatusMessage.value = "Menjalankan training lokal..."
-        CoroutineScope(Dispatchers.IO).launch {
-            val startTrainingTime = System.currentTimeMillis()
-            datasetManager.value.lockTrainingDataFromPreprocessing = true
-            val batteryManager = application.baseContext.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-            val energyUsageStart = batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
-            val listOfMemoryUsage = mutableListOf<Long>()
-            val listOfEnergyUsage = mutableListOf<Long>()
+    suspend fun startLocalTraining() {
+        withContext(Dispatchers.Main) {
+            isTraining.value = true
+            aocsStatusMessage.value = "Menjalankan training lokal..."
+        }
+        val startTrainingTime = System.currentTimeMillis()
+        datasetManager.value.lockTrainingDataFromPreprocessing = true
+        val batteryManager = application.baseContext.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+        val energyUsageStart = batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+        val listOfMemoryUsage = mutableListOf<Long>()
+        val listOfEnergyUsage = mutableListOf<Long>()
 
-            efficientNetB0?.loadClassifierParams {
-                efficientNetB0?.setClassifierWeight(it.first)
-                efficientNetB0?.setClassifierBias(it.second)
-            }
+        efficientNetB0?.loadClassifierParams {
+            efficientNetB0?.setClassifierWeight(it.first)
+            efficientNetB0?.setClassifierBias(it.second)
+        }
 
-            // Snapshot parameter global x^k sebelum local SGD untuk menghitung delta Δy_i^k = x^k - y_{i,R}^k
-            val initWeightsSnapshot = efficientNetB0?.snapshotClassifierWeights()
-            val initBiasSnapshot = efficientNetB0?.snapshotClassifierBias()
+        // Snapshot parameter global x^k sebelum local SGD untuk menghitung delta Δy_i^k = x^k - y_{i,R}^k
+        val initWeightsSnapshot = efficientNetB0?.snapshotClassifierWeights()
+        val initBiasSnapshot = efficientNetB0?.snapshotClassifierBias()
 
-            val dataset = Pair(datasetManager.value.getTrainingData(), datasetManager.value.getValidationData())
+        val dataset = Pair(datasetManager.value.getTrainingData(), datasetManager.value.getValidationData())
 
-            val evaluate = efficientNetB0?.evaluate(dataset.second)
-            val initLoss = evaluate?.second ?: 0f
-            val initAccuracy = evaluate?.first ?: 0f
+        val evaluate = efficientNetB0?.evaluate(dataset.second)
+        val initLoss = evaluate?.second ?: 0f
+        val initAccuracy = evaluate?.first ?: 0f
 
-            println("Total Data Training : ${dataset.first.size} (TARGET: ${datasetManager.value.getDataSize()})")
-            println("Total Data Validasi : ${dataset.second.size}")
+        println("Total Data Training : ${dataset.first.size} (TARGET: ${datasetManager.value.getDataSize()})")
+        println("Total Data Validasi : ${dataset.second.size}")
 
-            efficientNetB0?.train(
-                config = modelConfig.value,
-                dataset = dataset.first,
-                onProgressUpdate = { epoch, loss ->
-                    val currentMemory = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()
-                    listOfMemoryUsage.add(currentMemory)
-                    val currentEnergyUsage = batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
-                    listOfEnergyUsage.add(abs(currentEnergyUsage - energyUsageStart))
-                    backgroundLossList.add(loss)
+        var finishedPayload: Pair<Int, Map<String, Any>?>? = null
 
-                    viewModelScope.launch {
-                        currentEpoch.value = epoch + 1
-                        currentLoss.value = loss
-                        if (!loss.isNaN()) {
-                            lossList.add(loss)
-                            updateLossChartData()
-                        }
-                    }
-                },
-                onFinished = { completedEpochs, data ->
-                    datasetManager.value.lockTrainingDataFromPreprocessing = false
-                    modelConfig.value.epoch = completedEpochs
-                    currentEpoch.value = completedEpochs
+        efficientNetB0?.train(
+            config = modelConfig.value,
+            dataset = dataset.first,
+            onProgressUpdate = { epoch, loss ->
+                val currentMemory = Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()
+                listOfMemoryUsage.add(currentMemory)
+                val currentEnergyUsage = batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+                listOfEnergyUsage.add(abs(currentEnergyUsage - energyUsageStart))
+                backgroundLossList.add(loss)
 
-                    val finalEvaluation = efficientNetB0?.evaluate(dataset.second)
-                    val finalLoss = finalEvaluation?.second ?: 0f
-                    val finalAccuracy = finalEvaluation?.first ?: 0f
-                    val endTrainingTime = System.currentTimeMillis()
-                    val trainingDuration = endTrainingTime - startTrainingTime
-
-                    val finalWeights = data?.get("weights") as Array<FloatArray>
-                    val finalBias = data.getValue("bias") as FloatArray
-
-                    // Hitung L2-norm update delta ||Δy_i^k||_2
-                    val updateNorm = if (initWeightsSnapshot != null && initBiasSnapshot != null) {
-                        efficientNetB0?.computeUpdateNorm(
-                            initWeights = initWeightsSnapshot,
-                            initBias = initBiasSnapshot,
-                            finalWeights = finalWeights,
-                            finalBias = finalBias
-                        ) ?: 0f
-                    } else {
-                        0f
-                    }
-
-                    CoroutineScope(Dispatchers.IO).launch {
-                        executeAOCSOrDirectUpload(
-                            finalWeights = finalWeights,
-                            finalBias = finalBias,
-                            updateNorm = updateNorm,
-                            initLoss = initLoss,
-                            finalLoss = finalLoss,
-                            initAccuracy = initAccuracy,
-                            finalAccuracy = finalAccuracy,
-                            trainingDuration = trainingDuration,
-                            memoryUsage = listOfMemoryUsage.toList(),
-                            energyUsage = listOfEnergyUsage.toList()
-                        )
+                viewModelScope.launch {
+                    currentEpoch.value = epoch + 1
+                    currentLoss.value = loss
+                    if (!loss.isNaN()) {
+                        lossList.add(loss)
+                        updateLossChartData()
                     }
                 }
-            )
+            },
+            onFinished = { completedEpochs, data ->
+                finishedPayload = Pair(completedEpochs, data)
+            }
+        )
+
+        val result = finishedPayload ?: return
+        val completedEpochs = result.first
+        val data = result.second
+
+        datasetManager.value.lockTrainingDataFromPreprocessing = false
+        withContext(Dispatchers.Main) {
+            modelConfig.value.epoch = completedEpochs
+            currentEpoch.value = completedEpochs
         }
+
+        val finalEvaluation = efficientNetB0?.evaluate(dataset.second)
+        val finalLoss = finalEvaluation?.second ?: 0f
+        val finalAccuracy = finalEvaluation?.first ?: 0f
+        val endTrainingTime = System.currentTimeMillis()
+        val trainingDuration = endTrainingTime - startTrainingTime
+
+        val finalWeights = data?.get("weights") as Array<FloatArray>
+        val finalBias = data.getValue("bias") as FloatArray
+
+        // Hitung L2-norm update delta ||Δy_i^k||_2
+        val updateNorm = if (initWeightsSnapshot != null && initBiasSnapshot != null) {
+            efficientNetB0?.computeUpdateNorm(
+                initWeights = initWeightsSnapshot,
+                initBias = initBiasSnapshot,
+                finalWeights = finalWeights,
+                finalBias = finalBias
+            ) ?: 0f
+        } else {
+            0f
+        }
+
+        executeAOCSOrDirectUpload(
+            finalWeights = finalWeights,
+            finalBias = finalBias,
+            updateNorm = updateNorm,
+            initLoss = initLoss,
+            finalLoss = finalLoss,
+            initAccuracy = initAccuracy,
+            finalAccuracy = finalAccuracy,
+            trainingDuration = trainingDuration,
+            memoryUsage = listOfMemoryUsage.toList(),
+            energyUsage = listOfEnergyUsage.toList()
+        )
     }
 
     private suspend fun executeAOCSOrDirectUpload(
@@ -462,7 +495,7 @@ class TrainingViewModel(
         )
     }
 
-    private fun uploadFullWeights(
+    private suspend fun uploadFullWeights(
         numSample: Int,
         labelCount: IntArray,
         finalWeights: Array<FloatArray>,
@@ -501,22 +534,26 @@ class TrainingViewModel(
             update_norm = updateNorm
         )
 
-        CoroutineScope(Dispatchers.Main).launch {
+        withContext(Dispatchers.Main) {
             listOfPendingTrainingData.add(newGlobalWeight)
         }
+        val uploadDone = CompletableDeferred<Unit>()
         globalModelRepository.uploadModelWeight(
             globalWeightModel = newGlobalWeight,
             onFailed = {
                 println("Gagal mengupload param training")
                 updateAOCSMessage("Gagal mengunggah bobot ke server.")
                 isTraining.value = false
+                uploadDone.complete(Unit)
             },
             onSuccess = {
                 println("Berhasil mengunggah training data ke server !!")
                 updateAOCSMessage("Bobot berhasil diunggah ke server.")
                 isTraining.value = false
+                uploadDone.complete(Unit)
             }
         )
+        uploadDone.await()
     }
 
     private fun updateAOCSMessage(message: String) {
