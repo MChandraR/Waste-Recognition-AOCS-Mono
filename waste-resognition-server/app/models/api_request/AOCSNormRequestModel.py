@@ -24,6 +24,7 @@ class AOCSConfigRequestModel(BaseModel):
     j_max: Optional[int] = Field(default=None, ge=1, le=50, description="Maksimum iterasi kalibrasi AOCS (default 4)")
     eta_g: Optional[float] = Field(default=None, gt=0.0, description="Global learning rate η_g (default 1.0)")
     enable_aocs: Optional[bool] = Field(default=None, description="Aktifkan atau nonaktifkan mode AOCS")
+    auto_update_model: Optional[bool] = Field(default=None, description="Aktifkan atau nonaktifkan agregasi otomatis model global (default false/manual)")
 
 
 class AOCSSelectRequestModel(BaseModel):

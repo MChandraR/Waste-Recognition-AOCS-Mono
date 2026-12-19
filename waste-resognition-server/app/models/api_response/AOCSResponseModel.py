@@ -59,3 +59,4 @@ class AOCSConfigResponse(BaseModel):
     expected_batch_size: int
     j_max: int
     eta_g: float
+    auto_update_model: bool = False
