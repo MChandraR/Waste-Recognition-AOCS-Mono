@@ -44,7 +44,7 @@ class TrainingWorkerManagerTest {
         assertFalse(secondStarted)
         assertEquals(1, executions.get())
 
-        // Release first job and wait until worker becomes idle again
+        // Release first job and wait until worker finishes
         finishGate.complete(Unit)
         var attempts = 0
         while (TrainingWorkerManager.isTrainingRunning() && attempts < 50) {
@@ -52,8 +52,20 @@ class TrainingWorkerManagerTest {
             attempts++
         }
         assertFalse(TrainingWorkerManager.isTrainingRunning())
+        assertTrue(TrainingWorkerManager.hasCompletedSession())
+        assertFalse(TrainingWorkerManager.canStartNewTraining())
 
-        // Subsequent run should succeed once previous job completed
+        // Still on TrainingView (not yet redirected to Home) -> must remain blocked!
+        val blockedBeforeHome = TrainingWorkerManager.startTrainingIfIdle(Dispatchers.Default) {
+            executions.incrementAndGet()
+        }
+        assertFalse(blockedBeforeHome)
+        assertEquals(1, executions.get())
+
+        // User is redirected back to Home -> session resets and next training is allowed
+        TrainingWorkerManager.resetSessionForNextTraining()
+        assertTrue(TrainingWorkerManager.canStartNewTraining())
+
         val thirdDone = CompletableDeferred<Unit>()
         val thirdStarted = TrainingWorkerManager.startTrainingIfIdle(Dispatchers.Default) {
             executions.incrementAndGet()
@@ -62,6 +74,27 @@ class TrainingWorkerManagerTest {
         assertTrue(thirdStarted)
         thirdDone.await()
         assertEquals(2, executions.get())
+    }
+
+    @Test
+    fun resetSessionForNextTraining_doesNotUnlockWhileRunning(): Unit = runBlocking {
+        val startedGate = CompletableDeferred<Unit>()
+        val finishGate = CompletableDeferred<Unit>()
+
+        val started = TrainingWorkerManager.startTrainingIfIdle(Dispatchers.Default) {
+            startedGate.complete(Unit)
+            finishGate.await()
+        }
+        assertTrue(started)
+        startedGate.await()
+
+        // Calling reset while active must not allow duplicate run
+        TrainingWorkerManager.resetSessionForNextTraining()
+        assertFalse(TrainingWorkerManager.canStartNewTraining())
+        val duplicate = TrainingWorkerManager.startTrainingIfIdle(Dispatchers.Default) {}
+        assertFalse(duplicate)
+
+        finishGate.complete(Unit)
     }
 
     @Test
