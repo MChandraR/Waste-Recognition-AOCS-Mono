@@ -448,6 +448,29 @@ class TestAOCSRoundLifecycle(unittest.IsolatedAsyncioTestCase):
         for p in summary["participants"]:
             self.assertTrue(math.isclose(p["sampling_prob"], 1.0 / 3.0, rel_tol=1e-5))
 
+    def test_update_config_persists_auto_update_model_default_manual(self):
+        repo = InMemoryAOCSRoundRepository()
+        service = AOCSService(repo)
+        # Ensure manual default when auto_update_model is not stored
+        service.default_auto_update_model = False
+        self.assertFalse(service.get_config()["auto_update_model"])
+
+        # Toggle to True and verify persistence in repository
+        updated_true = service.update_config(
+            AOCSConfigRequestModel(auto_update_model=True)
+        )
+        self.assertTrue(updated_true["auto_update_model"])
+        self.assertTrue(service.get_config()["auto_update_model"])
+        self.assertTrue(repo.get_config()["auto_update_model"])
+
+        # Toggle back to False (manual) and verify persistence
+        updated_false = service.update_config(
+            AOCSConfigRequestModel(auto_update_model=False)
+        )
+        self.assertFalse(updated_false["auto_update_model"])
+        self.assertFalse(service.get_config()["auto_update_model"])
+        self.assertFalse(repo.get_config()["auto_update_model"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -87,6 +87,12 @@ class GlobalModelService:
                 weight_id = newWeightEntry["id"]
                 training_id = str(newWeight.inserted_id)
 
+                auto_update_enabled = (
+                    aocsService.get_config().get("auto_update_model", self.auto_update_model)
+                    if aocsService is not None
+                    else self.auto_update_model
+                )
+
                 should_trigger_aggregation = False
                 if aocs_round_id and aocsService is not None:
                     all_selected_uploaded = aocsService.mark_weight_uploaded_and_check_ready(
@@ -95,11 +101,11 @@ class GlobalModelService:
                         weight_id=weight_id,
                         training_id=training_id,
                     )
-                    should_trigger_aggregation = self.auto_update_model and all_selected_uploaded
+                    should_trigger_aggregation = auto_update_enabled and all_selected_uploaded
                 else:
                     trainingSessionProgress = await trainingSessionService.checkTrainingSessionProgress()
                     should_trigger_aggregation = bool(
-                        self.auto_update_model
+                        auto_update_enabled
                         and trainingSessionProgress
                         and trainingSessionProgress["total_data_training"] == trainingSessionProgress["total_user_assigned"]
                     )

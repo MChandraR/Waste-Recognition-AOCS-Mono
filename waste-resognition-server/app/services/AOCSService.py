@@ -35,6 +35,7 @@ class AOCSService:
         self.default_expected_batch_size = settings.aocs_expected_batch_size
         self.default_j_max = settings.aocs_j_max
         self.default_eta_g = settings.aocs_eta_g
+        self.default_auto_update_model = settings.auto_update_model
 
     # ------------------------------------------------------------------
     # Pure Mathematical Core — Algorithm 2 (Chen et al., TMLR 2022)
@@ -98,12 +99,16 @@ class AOCSService:
                 ),
                 "j_max": int(stored.get("j_max", self.default_j_max)),
                 "eta_g": float(stored.get("eta_g", self.default_eta_g)),
+                "auto_update_model": bool(
+                    stored.get("auto_update_model", self.default_auto_update_model)
+                ),
             }
         return {
             "enable_aocs": self.default_enable_aocs,
             "expected_batch_size": self.default_expected_batch_size,
             "j_max": self.default_j_max,
             "eta_g": self.default_eta_g,
+            "auto_update_model": self.default_auto_update_model,
         }
 
     def update_config(self, request: AOCSConfigRequestModel) -> dict:
@@ -116,6 +121,8 @@ class AOCSService:
             current["j_max"] = request.j_max
         if request.eta_g is not None:
             current["eta_g"] = request.eta_g
+        if request.auto_update_model is not None:
+            current["auto_update_model"] = request.auto_update_model
         self.repository.save_config(current)
         active_round = self.repository.get_active_round()
         if active_round:
