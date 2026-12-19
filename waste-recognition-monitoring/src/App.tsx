@@ -473,8 +473,9 @@ export default function App() {
                   ) : (
                     clients.map((c, idx) => {
                       const id = c.username || c.client_id || c.user_id || `client-${idx + 1}`;
-                      const normVal = c.weighted_norm ?? c.norm;
-                      const probVal = c.p_i ?? c.probability;
+                      const normVal = c.weighted_norm ?? c.update_norm ?? c.norm;
+                      const probVal = c.sampling_prob ?? c.p_i ?? c.probability;
+                      const isUploaded = Boolean(c.weight_uploaded ?? c.uploaded);
                       return (
                         <tr key={id} className="hover:bg-slate-50/60">
                           <td className="px-5 py-3 font-medium text-slate-900">
@@ -498,7 +499,7 @@ export default function App() {
                             )}
                           </td>
                           <td className="px-4 py-3 text-xs text-slate-600">
-                            {c.uploaded ? 'Yes' : 'Pending'}
+                            {isUploaded ? 'Yes' : 'Pending'}
                           </td>
                         </tr>
                       );

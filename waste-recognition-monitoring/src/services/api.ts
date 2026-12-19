@@ -30,13 +30,18 @@ export interface AOCSClientStat {
   client_id?: string;
   username?: string;
   norm?: number;
+  update_norm?: number;
   weighted_norm?: number;
   weight?: number;
+  client_weight?: number;
   probability?: number;
+  sampling_prob?: number;
   p_i?: number;
   selected?: boolean;
   uploaded?: boolean;
+  weight_uploaded?: boolean;
   data_count?: number;
+  num_sample?: number;
   model_version?: number | string;
   updated_at?: string;
 }
