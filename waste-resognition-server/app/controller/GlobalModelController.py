@@ -211,3 +211,21 @@ class GlobalModelController:
             message=deleted_global_weight.message,
             data = deleted_global_weight.data
         )
+
+    @staticmethod
+    async def reloadGlobalModel(
+        response: Response,
+        globalModel: GlobalModel,
+        auth: HTTPAuthorizationCredentials,
+    ):
+        import asyncio
+
+        verify_jwt_access_token(auth, adminonly=True)
+        reload_info = await asyncio.to_thread(globalModel.reload_model)
+        await globalModel.saveClassifierParams()
+        response.status_code = status.HTTP_200_OK
+        return ResponseBody[dict](
+            status=response.status_code,
+            message="Berhasil memuat ulang global model ke memori server.",
+            data=reload_info,
+        )

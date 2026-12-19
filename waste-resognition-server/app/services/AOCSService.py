@@ -460,6 +460,7 @@ class AOCSService:
             "global_model_info",
             "model_evaluation",
             "training_sessions",
+            "classifier_param",
             "classifier_params",
         ]
         archived_counts = {}
