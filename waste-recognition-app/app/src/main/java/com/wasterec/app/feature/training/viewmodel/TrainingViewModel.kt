@@ -97,8 +97,8 @@ class TrainingViewModel(
 
     @RequiresApi(Build.VERSION_CODES.O)
     fun reInit(): Boolean {
-        if (TrainingWorkerManager.isTrainingRunning()) {
-            isTraining.value = true
+        if (!TrainingWorkerManager.canStartNewTraining()) {
+            isTraining.value = TrainingWorkerManager.isTrainingRunning()
             return false
         }
 
@@ -210,7 +210,8 @@ class TrainingViewModel(
     }
 
     fun clearNavigationPathToHome() {
-        if (!isTraining.value) {
+        if (!isTraining.value && !TrainingWorkerManager.isTrainingRunning()) {
+            TrainingWorkerManager.resetSessionForNextTraining()
             CoroutineScope(Dispatchers.Main).launch {
                 navHostController.navigate(Destination.Home) {
                     popUpTo(Destination.Home) {

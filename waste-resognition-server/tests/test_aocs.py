@@ -4,7 +4,10 @@ import torch
 from bson import ObjectId
 
 from app.models.GlobalModel import GlobalModel
-from app.models.api_request.AOCSNormRequestModel import AOCSNormRequestModel
+from app.models.api_request.AOCSNormRequestModel import (
+    AOCSConfigRequestModel,
+    AOCSNormRequestModel,
+)
 from app.services.AOCSService import AOCSService
 
 
@@ -400,6 +403,73 @@ class TestAOCSRoundLifecycle(unittest.IsolatedAsyncioTestCase):
             round_id, "u2", "w2", "t2"
         )
         self.assertTrue(ready_after_2)
+
+    async def test_update_config_syncs_active_round_and_reselection(self):
+        repo = InMemoryAOCSRoundRepository()
+        repo.save_config(
+            {"enable_aocs": True, "expected_batch_size": 3, "j_max": 4, "eta_g": 1.0}
+        )
+        service = AOCSService(repo)
+        user_service = FakeUserService({"u1", "u2", "u3"})
+        model_info_service = FakeGlobalModelInfoService()
+
+        for uid in ("u1", "u2", "u3"):
+            code, _, _ = await service.submit_client_norm(
+                user_id=uid,
+                payload=AOCSNormRequestModel(
+                    num_sample=50, update_norm=2.0, model_version="1.0.0"
+                ),
+                user_service=user_service,
+                global_model_info_service=model_info_service,
+            )
+            self.assertEqual(code, 201)
+
+        # With m=3 and n=3, all probabilities start at 1.0
+        before = service.get_current_round_summary()
+        self.assertEqual(before["expected_batch_size"], 3)
+        for p in before["participants"]:
+            self.assertTrue(math.isclose(p["sampling_prob"], 1.0))
+
+        # Update config mid-round -> must sync immediately to active round doc
+        service.update_config(
+            AOCSConfigRequestModel(expected_batch_size=1, j_max=2, eta_g=0.5)
+        )
+        active = repo.get_active_round()
+        self.assertEqual(active["expected_batch_size"], 1)
+        self.assertEqual(active["j_max"], 2)
+        self.assertTrue(math.isclose(active["eta_g"], 0.5))
+
+        # Trigger re-selection -> probabilities must now reflect m=1 (1/3 each)
+        status_code, _, summary = await service.trigger_sampling_for_active_round(seed=42)
+        self.assertEqual(status_code, 200)
+        self.assertEqual(summary["expected_batch_size"], 1)
+        self.assertEqual(summary["j_max"], 2)
+        self.assertTrue(math.isclose(summary["eta_g"], 0.5))
+        for p in summary["participants"]:
+            self.assertTrue(math.isclose(p["sampling_prob"], 1.0 / 3.0, rel_tol=1e-5))
+
+    def test_update_config_persists_auto_update_model_default_manual(self):
+        repo = InMemoryAOCSRoundRepository()
+        service = AOCSService(repo)
+        # Ensure manual default when auto_update_model is not stored
+        service.default_auto_update_model = False
+        self.assertFalse(service.get_config()["auto_update_model"])
+
+        # Toggle to True and verify persistence in repository
+        updated_true = service.update_config(
+            AOCSConfigRequestModel(auto_update_model=True)
+        )
+        self.assertTrue(updated_true["auto_update_model"])
+        self.assertTrue(service.get_config()["auto_update_model"])
+        self.assertTrue(repo.get_config()["auto_update_model"])
+
+        # Toggle back to False (manual) and verify persistence
+        updated_false = service.update_config(
+            AOCSConfigRequestModel(auto_update_model=False)
+        )
+        self.assertFalse(updated_false["auto_update_model"])
+        self.assertFalse(service.get_config()["auto_update_model"])
+        self.assertFalse(repo.get_config()["auto_update_model"])
 
 
 if __name__ == "__main__":
