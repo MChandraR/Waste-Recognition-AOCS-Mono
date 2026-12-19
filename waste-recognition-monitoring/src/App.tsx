@@ -3,6 +3,7 @@ import {
   Activity,
   CheckCircle2,
   Cpu,
+  Info,
   Layers,
   LogIn,
   LogOut,
@@ -11,6 +12,7 @@ import {
   Settings,
   Sliders,
   Users,
+  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -58,6 +60,8 @@ export default function App() {
     Boolean(localStorage.getItem('aocs_token')),
   );
   const [activeTab, setActiveTab] = useState<'monitoring' | 'users'>('monitoring');
+  const [selectedClientDetail, setSelectedClientDetail] =
+    useState<AOCSClientStat | null>(null);
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -441,7 +445,7 @@ export default function App() {
                   AOCS Client Statistics
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Per-client update norm u_i^k, calibrated probability p_i^k, and selection state
+                  Per-client update norm u_i^k, calibrated probability p_i^k, and selection state · Klik baris klien untuk detail perhitungan AOCS
                 </p>
               </div>
               <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
@@ -477,9 +481,17 @@ export default function App() {
                       const probVal = c.sampling_prob ?? c.p_i ?? c.probability;
                       const isUploaded = Boolean(c.weight_uploaded ?? c.uploaded);
                       return (
-                        <tr key={id} className="hover:bg-slate-50/60">
+                        <tr
+                          key={id}
+                          onClick={() => setSelectedClientDetail(c)}
+                          className="cursor-pointer transition hover:bg-emerald-50/40"
+                          title="Klik untuk melihat rincian perhitungan AOCS"
+                        >
                           <td className="px-5 py-3 font-medium text-slate-900">
-                            {id}
+                            <div className="flex items-center gap-1.5">
+                              <span>{id}</span>
+                              <Info className="h-3.5 w-3.5 text-slate-400" />
+                            </div>
                           </td>
                           <td className="px-4 py-3 font-mono text-xs text-slate-700">
                             {formatNumber(normVal, 4)}
@@ -996,6 +1008,234 @@ export default function App() {
             );
           })()}
         </section>
+
+        {/* AOCS Client Calculation Detail Dialog */}
+        {selectedClientDetail && (() => {
+          const c = selectedClientDetail;
+          const clientName =
+            c.username || c.client_id || c.user_id || 'Client';
+          const nTotal =
+            roundData?.total_participants ?? roundData?.total_clients ?? clients.length;
+          const mVal = Number(
+            roundData?.expected_batch_size ?? config.expected_batch_size ?? 1,
+          );
+          const uTotal = typeof roundData?.u_total === 'number' ? roundData.u_total : 0;
+          const rawNorm = typeof c.update_norm === 'number' ? c.update_norm : undefined;
+          const w_i = typeof c.client_weight === 'number' ? c.client_weight : c.weight;
+          const u_i =
+            typeof c.weighted_norm === 'number'
+              ? c.weighted_norm
+              : rawNorm !== undefined && w_i !== undefined
+                ? w_i * rawNorm
+                : c.norm;
+          const p_i = c.sampling_prob ?? c.p_i ?? c.probability;
+          const isUploaded = Boolean(c.weight_uploaded ?? c.uploaded);
+          const initProb =
+            uTotal > 0 && typeof u_i === 'number'
+              ? Math.min((mVal * u_i) / uTotal, 1)
+              : mVal >= nTotal && nTotal > 0
+                ? 1
+                : undefined;
+          const aggScale =
+            typeof w_i === 'number' && typeof p_i === 'number' && p_i > 0
+              ? w_i / p_i
+              : undefined;
+          const calHistory = Array.isArray(roundData?.calibration_history)
+            ? roundData.calibration_history
+            : [];
+
+          let explanation = '';
+          if (c.selected === undefined || c.selected === null || p_i === undefined) {
+            explanation =
+              'Proses seleksi AOCS belum dijalankan atau belum memiliki data probabilitas untuk klien ini pada ronde saat ini.';
+          } else if (p_i >= 0.9999) {
+            if (mVal >= nTotal) {
+              explanation = `Klien ini PASTI TERPILIH (p = 100%) karena target jumlah klien per ronde (m = ${mVal}) lebih besar atau sama dengan total klien yang berpartisipasi (n = ${nTotal}), sehingga algoritma AOCS menetapkan probabilitas 1.0 untuk seluruh partisipan.`;
+            } else {
+              explanation = `Klien ini PASTI TERPILIH (p = 100%) karena memiliki kontribusi weighted update norm (u_i = ${formatNumber(u_i, 4)}) yang sangat signifikan dibandingkan total norm ronde (u_total = ${formatNumber(uTotal, 4)}), sehingga probabilitasnya mencapai batas atas 1.0 setelah kalibrasi.`;
+            }
+          } else if (p_i <= 0) {
+            explanation =
+              'Klien ini TIDAK TERPILIH (p = 0%) karena nilai weighted update norm (u_i) bernilai 0, yang berarti pembaruan bobot lokal tidak menghasilkan perubahan signifikan terhadap model global.';
+          } else if (c.selected) {
+            explanation = `Klien ini TERPILIH melalui undian Independent Bernoulli Sampling dengan probabilitas ${(p_i * 100).toFixed(2)}%. Nilai probabilitas tersebut dihitung secara proporsional dari weighted update norm klien (u_i = ${formatNumber(u_i, 4)}) terhadap total norm seluruh klien (u_total = ${formatNumber(uTotal, 4)}) dengan target ekspektasi m = ${mVal}. Bobot klien akan diskalakan dengan faktor w_i / p_i agar agregasi FedAvg tetap unbiased.`;
+          } else {
+            explanation = `Klien ini TIDAK TERPILIH (Standby) pada ronde ini. Berdasarkan weighted update norm (u_i = ${formatNumber(u_i, 4)}) terhadap total norm ronde (u_total = ${formatNumber(uTotal, 4)}), klien memperoleh probabilitas terpilih sebesar ${(p_i * 100).toFixed(2)}%, namun tidak lolos pada pengundian acak Independent Bernoulli Sampling. Mekanisme ini mengurangi beban komunikasi sambil menjaga estimasi agregasi global tetap tak bias (unbiased).`;
+          }
+
+          return (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs"
+              onClick={() => setSelectedClientDetail(null)}
+            >
+              <div
+                className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {/* Header */}
+                <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-semibold text-slate-900">
+                        Detail Perhitungan AOCS — {clientName}
+                      </h3>
+                      {c.selected ? (
+                        <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-600/20">
+                          Terpilih (S^k)
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                          Tidak Terpilih (Standby)
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Ronde #{String(activeRound)} · Target m = {mVal} · Total Partisipan n = {nTotal} · Upload Bobot: {isUploaded ? 'Sudah' : 'Pending'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedClientDetail(null)}
+                    className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {/* Penjelasan Singkat (Bahasa Indonesia) */}
+                <div
+                  className={`mt-4 rounded-xl border p-4 text-xs leading-relaxed ${
+                    c.selected
+                      ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
+                      : 'border-slate-200 bg-slate-50 text-slate-700'
+                  }`}
+                >
+                  <p className="mb-1 font-semibold">
+                    Ringkasan Keputusan Seleksi AOCS
+                  </p>
+                  <p>{explanation}</p>
+                </div>
+
+                {/* Rincian Variabel & Langkah Matematis */}
+                <div className="mt-5 space-y-3">
+                  <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Rincian Perhitungan (Algorithm 2 — Chen et al., 2022)
+                  </h4>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+                      <span className="text-[11px] font-medium text-slate-500">
+                        1. Bobot Klien (w_i = n_i / Σn_j)
+                      </span>
+                      <p className="mt-1 font-mono text-sm font-semibold text-slate-900">
+                        w_i = {formatNumber(w_i, 4)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        Jumlah sampel lokal (n_i): {c.num_sample ?? c.data_count ?? '—'}
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+                      <span className="text-[11px] font-medium text-slate-500">
+                        2. Norm Update Lokal (||Δy_i^k||_2)
+                      </span>
+                      <p className="mt-1 font-mono text-sm font-semibold text-slate-900">
+                        ||Δy_i|| = {formatNumber(rawNorm, 4)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        Besar perubahan bobot classifier setelah training lokal
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+                      <span className="text-[11px] font-medium text-slate-500">
+                        3. Weighted Update Norm (u_i^k = w_i · ||Δy_i^k||_2)
+                      </span>
+                      <p className="mt-1 font-mono text-sm font-semibold text-slate-900">
+                        u_i = {formatNumber(u_i, 4)}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        Total norm ronde (u^k = Σu_i): {formatNumber(uTotal, 4)}
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+                      <span className="text-[11px] font-medium text-slate-500">
+                        4. Probabilitas Awal vs Terkalibrasi (p_i^k)
+                      </span>
+                      <p className="mt-1 font-mono text-sm font-semibold text-emerald-700">
+                        p_i = {formatNumber(p_i, 4)}{' '}
+                        {typeof p_i === 'number' ? `(${(p_i * 100).toFixed(2)}%)` : ''}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        Inisialisasi min(m·u_i / u^k, 1): {formatNumber(initProb, 4)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Unbiased Aggregation Scaling Factor */}
+                  <div className="rounded-lg border border-slate-200 bg-white p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-slate-700">
+                        5. Faktor Scaling Agregasi FedAvg (w_i / p_i^k)
+                      </span>
+                      <span className="font-mono text-sm font-semibold text-blue-700">
+                        {c.selected && aggScale !== undefined
+                          ? formatNumber(aggScale, 4)
+                          : 'Tidak digunakan (tidak terpilih)'}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Pada agregasi global x^(k+1) = x^k − η_g · Σ (w_i / p_i^k) Δy_i^k, pembagian oleh p_i^k memastikan ekspektasi pembaruan tetap sama dengan seluruh klien (unbiased).
+                    </p>
+                  </div>
+
+                  {/* Calibration History Table (if available) */}
+                  {calHistory.length > 0 && (
+                    <div className="rounded-lg border border-slate-200 p-3">
+                      <p className="mb-2 text-xs font-semibold text-slate-700">
+                        Riwayat Iterasi Kalibrasi Ronde (j_max = {roundData?.j_max ?? config.j_max ?? 4})
+                      </p>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left font-mono text-xs">
+                          <thead className="border-b border-slate-100 text-slate-500">
+                            <tr>
+                              <th className="py-1 pr-3 font-sans font-medium">Iterasi</th>
+                              <th className="py-1 pr-3 font-medium">I^k (p &lt; 1)</th>
+                              <th className="py-1 pr-3 font-medium">P^k (Σp &lt; 1)</th>
+                              <th className="py-1 font-medium">Faktor Skala C^k</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {calHistory.map((step, sIdx) => (
+                              <tr key={sIdx}>
+                                <td className="py-1 pr-3">{step.iteration ?? sIdx + 1}</td>
+                                <td className="py-1 pr-3">{step.I_k ?? '—'}</td>
+                                <td className="py-1 pr-3">{formatNumber(step.P_k, 4)}</td>
+                                <td className="py-1">{formatNumber(step.C_k, 4)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Footer */}
+                <div className="mt-5 flex justify-end border-t border-slate-100 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedClientDetail(null)}
+                    className="rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+                  >
+                    Tutup
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
           </>
         )}
       </main>

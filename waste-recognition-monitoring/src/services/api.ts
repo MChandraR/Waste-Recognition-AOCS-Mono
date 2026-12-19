@@ -46,6 +46,13 @@ export interface AOCSClientStat {
   updated_at?: string;
 }
 
+export interface AOCSCalibrationStep {
+  iteration?: number;
+  I_k?: number;
+  P_k?: number;
+  C_k?: number;
+}
+
 export interface AOCSRoundResponse {
   round_id?: string;
   round_number?: number;
@@ -61,6 +68,7 @@ export interface AOCSRoundResponse {
   selected_count?: number;
   uploaded_weight_count?: number;
   u_total?: number;
+  calibration_history?: AOCSCalibrationStep[];
   participants?: AOCSClientStat[];
   clients?: AOCSClientStat[];
   client_norms?: AOCSClientStat[];
