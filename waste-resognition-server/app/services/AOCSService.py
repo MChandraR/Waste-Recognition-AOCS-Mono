@@ -164,13 +164,14 @@ class AOCSService:
             return 403, "User is not eligible or assigned for training.", None
 
         active_round = await self.get_or_create_active_round(global_model_info_service)
-        if active_round["status"] != "collecting_norms":
+        if active_round["status"] not in ("collecting_norms", "collecting_weights"):
             return (
                 409,
                 f"Active round #{active_round['round_number']} is already in '{active_round['status']}' phase.",
                 None,
             )
 
+        existing_participant = self._find_participant(active_round, user_id)
         participant_entry = {
             "user_id": user_id,
             "num_sample": payload.num_sample,
@@ -191,20 +192,26 @@ class AOCSService:
             "weighted_norm": None,
             "sampling_prob": None,
             "selected": None,
-            "weight_uploaded": False,
-            "weight_id": None,
-            "training_id": None,
+            "weight_uploaded": bool(existing_participant.get("weight_uploaded", False))
+            if existing_participant
+            else False,
+            "weight_id": existing_participant.get("weight_id")
+            if existing_participant
+            else None,
+            "training_id": existing_participant.get("training_id")
+            if existing_participant
+            else None,
             "submitted_at": get_current_timestamp(),
         }
 
         self.repository.upsert_participant(active_round["_id"], participant_entry)
 
-        # Reload round to check if all assigned clients have submitted their norms
+        # Reload round and immediately run AOCS selection as soon as >= 1 client participates
         updated_round = self.repository.get_by_id(str(active_round["_id"]))
         target_count = await user_service.getUsersInfo(is_assigned=True)
         submitted_count = len(updated_round.get("participants", []))
 
-        if target_count > 0 and submitted_count >= target_count:
+        if submitted_count >= 1:
             _, _, updated_round = self._execute_sampling_on_round(updated_round)
 
         participant = self._find_participant(updated_round, user_id)
@@ -268,7 +275,7 @@ class AOCSService:
         active_round = self.repository.get_active_round()
         if not active_round:
             return 404, "No active AOCS round found.", None
-        if active_round["status"] != "collecting_norms":
+        if active_round["status"] not in ("collecting_norms", "collecting_weights"):
             return (
                 409,
                 f"Active round #{active_round['round_number']} is already in '{active_round['status']}' phase.",
@@ -361,8 +368,12 @@ class AOCSService:
         round_doc = self.repository.get_by_id(round_id)
         if not round_doc:
             return False
-        selected_participants = [p for p in round_doc.get("participants", []) if p.get("selected")]
+        participants = round_doc.get("participants", [])
+        selected_participants = [p for p in participants if p.get("selected")]
         if not selected_participants:
+            return False
+        expected_batch_size = int(round_doc.get("expected_batch_size") or 1)
+        if len(participants) < expected_batch_size:
             return False
         return all(p.get("weight_uploaded") for p in selected_participants)
 

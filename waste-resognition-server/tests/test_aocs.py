@@ -8,16 +8,45 @@ from app.models.api_request.AOCSNormRequestModel import AOCSNormRequestModel
 from app.services.AOCSService import AOCSService
 
 
+class FakeMongoCollection:
+    def __init__(self, docs: list[dict] | None = None):
+        self.docs = docs if docs is not None else []
+
+    def update_many(self, query: dict, update: dict):
+        set_fields = update.get("$set", {})
+        for d in self.docs:
+            if query.get("status", {}).get("$ne") and d.get("status") == query["status"]["$ne"]:
+                continue
+            d.update(set_fields)
+
+    def find_one(self, query: dict | None = None, sort=None):
+        return self.docs[-1] if self.docs else None
+
+
+class FakeMongoDBService:
+    def __init__(self, rounds: list[dict]):
+        self._collections = {
+            "aocs_rounds": FakeMongoCollection(rounds),
+            "training_sessions": FakeMongoCollection([]),
+            "global_model_info": FakeMongoCollection([{"model_version": "1.0.0"}]),
+        }
+
+    def get_db(self):
+        return self._collections
+
+
 class InMemoryAOCSRoundRepository:
     def __init__(self):
         self.rounds: list[dict] = []
         self.config: dict | None = None
+        self.mongoDBService = FakeMongoDBService(self.rounds)
 
-    def get_active_round(self):
+    def get_active_round(self, include_archive: bool = False):
         active = [
             r
             for r in self.rounds
             if r["status"] in ("collecting_norms", "collecting_weights")
+            and (include_archive or r.get("archived") != 1)
         ]
         return (
             sorted(active, key=lambda r: r["round_number"], reverse=True)[0]
@@ -25,10 +54,11 @@ class InMemoryAOCSRoundRepository:
             else None
         )
 
-    def get_latest_round(self):
+    def get_latest_round(self, include_archive: bool = False):
+        items = [r for r in self.rounds if include_archive or r.get("archived") != 1]
         return (
-            sorted(self.rounds, key=lambda r: r["round_number"], reverse=True)[0]
-            if self.rounds
+            sorted(items, key=lambda r: r["round_number"], reverse=True)[0]
+            if items
             else None
         )
 
@@ -284,8 +314,10 @@ class TestAOCSRoundLifecycle(unittest.IsolatedAsyncioTestCase):
             global_model_info_service=model_info_service,
         )
         self.assertEqual(code1, 201)
-        self.assertEqual(data1["round_status"], "collecting_norms")
-        self.assertIsNone(data1["selected"])
+        self.assertEqual(data1["round_status"], "collecting_weights")
+        self.assertTrue(data1["selected"])
+        self.assertTrue(math.isclose(data1["sampling_prob"], 1.0))
+        self.assertTrue(math.isclose(data1["client_weight"], 1.0))
 
         code2, _, data2 = await service.submit_client_norm(
             user_id="u2",
@@ -317,10 +349,57 @@ class TestAOCSRoundLifecycle(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(ready)
 
         service.mark_round_completed(round_id)
-        summary = service.get_current_round_summary()
-        self.assertEqual(summary["status"], "completed")
-        self.assertEqual(summary["selected_count"], 1)
-        self.assertEqual(summary["uploaded_weight_count"], 1)
+        completed_doc = repo.get_by_id(round_id)
+        self.assertEqual(completed_doc["status"], "completed")
+        next_summary = service.get_current_round_summary()
+        self.assertEqual(next_summary["round_number"], 2)
+        self.assertEqual(next_summary["status"], "collecting_norms")
+
+    async def test_auto_selection_waits_for_batch_size_before_ready(self):
+        repo = InMemoryAOCSRoundRepository()
+        repo.save_config(
+            {"enable_aocs": True, "expected_batch_size": 2, "j_max": 4, "eta_g": 1.0}
+        )
+        service = AOCSService(repo)
+        user_service = FakeUserService({"u1", "u2"})
+        model_info_service = FakeGlobalModelInfoService()
+
+        code1, _, data1 = await service.submit_client_norm(
+            user_id="u1",
+            payload=AOCSNormRequestModel(
+                num_sample=50, update_norm=5.0, model_version="1.0.0"
+            ),
+            user_service=user_service,
+            global_model_info_service=model_info_service,
+        )
+        self.assertEqual(code1, 201)
+        self.assertTrue(data1["selected"])
+        self.assertTrue(math.isclose(data1["sampling_prob"], 1.0))
+
+        round_id = data1["round_id"]
+        # Only 1 participant so far while expected_batch_size=2 -> not ready yet
+        ready_after_1 = service.mark_weight_uploaded_and_check_ready(
+            round_id, "u1", "w1", "t1"
+        )
+        self.assertFalse(ready_after_1)
+
+        # Second client joins and gets selected immediately too (m=2, n=2 -> p=1.0)
+        code2, _, data2 = await service.submit_client_norm(
+            user_id="u2",
+            payload=AOCSNormRequestModel(
+                num_sample=50, update_norm=3.0, model_version="1.0.0"
+            ),
+            user_service=user_service,
+            global_model_info_service=model_info_service,
+        )
+        self.assertEqual(code2, 201)
+        self.assertTrue(data2["selected"])
+        self.assertTrue(math.isclose(data2["sampling_prob"], 1.0))
+
+        ready_after_2 = service.mark_weight_uploaded_and_check_ready(
+            round_id, "u2", "w2", "t2"
+        )
+        self.assertTrue(ready_after_2)
 
 
 if __name__ == "__main__":
