@@ -24,7 +24,7 @@ class GlobalModelInfoRepository:
         return model_info
 
     def update_global_model_info(self, model_info):
-        self.database.update_one({}, {"$set": model_info}, upsert=True)
+        self.database.update_one({"archived": {"$ne": 1}}, {"$set": model_info}, upsert=True)
         return model_info
     
     def delete_global_model_info(self):

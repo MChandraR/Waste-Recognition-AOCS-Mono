@@ -368,10 +368,49 @@ class AOCSService:
 
     def mark_round_completed(self, round_id: str):
         if round_id and ObjectId.is_valid(round_id):
-            self.repository.update_round(
-                ObjectId(round_id),
-                {"status": "completed", "completed_at": get_current_timestamp()},
+            now_ts = get_current_timestamp()
+            completed_round = self.repository.get_by_id(round_id)
+            db = self.repository.mongoDBService.get_db()
+
+            # Complete all pending/active AOCS rounds (non-archived)
+            db["aocs_rounds"].update_many(
+                {"archived": {"$ne": 1}, "status": {"$ne": "completed"}},
+                {"$set": {"status": "completed", "completed_at": now_ts}},
             )
+
+            # Complete all pending training sessions (non-archived)
+            db["training_sessions"].update_many(
+                {"archived": {"$ne": 1}, "status": {"$ne": "completed"}},
+                {"$set": {"status": "completed", "completed_at": now_ts}},
+            )
+
+            if completed_round:
+                config = self.get_config()
+                next_round_number = completed_round.get("round_number", 0) + 1
+                latest_info = db["global_model_info"].find_one(
+                    {"archived": {"$ne": 1}}, sort=[("_id", -1)]
+                )
+                next_version = (
+                    latest_info.get("version")
+                    or latest_info.get("model_version")
+                    if latest_info
+                    else completed_round.get("model_version", "-")
+                )
+                self.repository.create_round(
+                    {
+                        "round_number": next_round_number,
+                        "model_version": next_version,
+                        "status": "collecting_norms",
+                        "expected_batch_size": config["expected_batch_size"],
+                        "j_max": config["j_max"],
+                        "eta_g": config["eta_g"],
+                        "u_total": 0.0,
+                        "calibration_history": [],
+                        "participants": [],
+                        "created_at": now_ts,
+                        "completed_at": None,
+                    }
+                )
 
     def get_current_round_summary(self, include_archive: bool = False) -> Optional[dict]:
         round_doc = (

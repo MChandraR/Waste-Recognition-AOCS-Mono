@@ -175,9 +175,6 @@ class GlobalModelService:
             ]
             aocs_updates = globalModel.convertWeightsToAOCSUpdates(mapped_aocs_list)
             await asyncio.to_thread(globalModel.FederatedAveragingAOCS, aocs_updates, eta_g)
-            if aocsService is not None:
-                for r_id in aocs_round_ids:
-                    aocsService.mark_round_completed(r_id)
         else:
             mapped_weightList = [
                 {
@@ -198,6 +195,15 @@ class GlobalModelService:
         if globalModel.s3_service is not None:
             globalModel.s3_service.copy_object(source_key=f"models/v{version}/model.pth", dest_key="models/model.pth")
         await globalModelInfoService.updateModelInfo(globalModelnfo)
+
+        if aocsService is not None:
+            if aocs_round_ids:
+                for r_id in aocs_round_ids:
+                    aocsService.mark_round_completed(r_id)
+            else:
+                target_round = aocsService.repository.get_active_round() or aocsService.repository.get_latest_round()
+                if target_round:
+                    aocsService.mark_round_completed(str(target_round["_id"]))
 
         return 200, "Berhasil mengupdate model global (AOCS)" if use_aocs_aggregation else "Berhasil mengupdate model global"
     
