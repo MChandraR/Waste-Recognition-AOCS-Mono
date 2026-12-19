@@ -30,15 +30,27 @@ export interface AOCSClientStat {
   client_id?: string;
   username?: string;
   norm?: number;
+  update_norm?: number;
   weighted_norm?: number;
   weight?: number;
+  client_weight?: number;
   probability?: number;
+  sampling_prob?: number;
   p_i?: number;
   selected?: boolean;
   uploaded?: boolean;
+  weight_uploaded?: boolean;
   data_count?: number;
+  num_sample?: number;
   model_version?: number | string;
   updated_at?: string;
+}
+
+export interface AOCSCalibrationStep {
+  iteration?: number;
+  I_k?: number;
+  P_k?: number;
+  C_k?: number;
 }
 
 export interface AOCSRoundResponse {
@@ -56,6 +68,7 @@ export interface AOCSRoundResponse {
   selected_count?: number;
   uploaded_weight_count?: number;
   u_total?: number;
+  calibration_history?: AOCSCalibrationStep[];
   participants?: AOCSClientStat[];
   clients?: AOCSClientStat[];
   client_norms?: AOCSClientStat[];
