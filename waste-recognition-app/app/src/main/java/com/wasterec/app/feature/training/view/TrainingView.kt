@@ -277,8 +277,10 @@ fun TrainingView(
         }
 
         LaunchedEffect(Unit){
-            trainingViewModel?.reInit()
-            Toast.makeText(trainingViewModel?.app?.baseContext, "Training dengan total : ${trainingViewModel?.annotateViewModel?.datasetManager?.value?.getDataSize()}", Toast.LENGTH_SHORT).show()
+            val started = trainingViewModel?.reInit() ?: false
+            if (started) {
+                Toast.makeText(trainingViewModel?.app?.baseContext, "Training dengan total : ${trainingViewModel?.annotateViewModel?.datasetManager?.value?.getDataSize()}", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 }
