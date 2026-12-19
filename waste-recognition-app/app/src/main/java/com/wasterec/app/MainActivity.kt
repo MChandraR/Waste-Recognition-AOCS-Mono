@@ -21,6 +21,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.rememberNavController
 import com.wasterec.app.feature.anotate.factory.AnotateViewModelFactory
 import com.wasterec.app.feature.anotate.viewmodel.AnnotateViewModel
+import com.wasterec.app.feature.aocs_status.viewmodel_factory.AOCSStatusViewModelFactory
 import com.wasterec.app.feature.classify.viewmodel.ClassifyViewModel
 import com.wasterec.app.feature.classify.viewmodel.ClassifyViewModelFactory
 import com.wasterec.app.feature.data_preprocessing.viewmodel.DataProcessingViewModel
@@ -239,6 +240,12 @@ class MainActivity : ComponentActivity() {
                 factory = ClassifyViewModelFactory(application, datasetClassList, navController)
             )
 
+            val aocsStatusViewModelFactory = AOCSStatusViewModelFactory(
+                application = application,
+                context = this,
+                navHostController = navController
+            )
+
             //DebugView(this)
             NavigationView(
                 this,
@@ -255,7 +262,8 @@ class MainActivity : ComponentActivity() {
                 trainingHistoryViewModel,
                 trainingHistoryDetailViewModel,
                 nsViewModel,
-                classifyViewModel
+                classifyViewModel,
+                aocsStatusViewModelFactory
             )
 
 

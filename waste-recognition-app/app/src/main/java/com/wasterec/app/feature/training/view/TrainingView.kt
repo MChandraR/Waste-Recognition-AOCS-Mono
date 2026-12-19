@@ -220,6 +220,29 @@ fun TrainingView(
             )
         }
 
+        val aocsMessage = trainingViewModel?.aocsStatusMessage?.value
+        if (!aocsMessage.isNullOrBlank()) {
+            Text(
+                text = aocsMessage,
+                fontSize = Typography.bodyMedium.fontSize,
+                color = ColorAsset.primaryBlue,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp, start = 12.dp, end = 12.dp)
+            )
+            MyButton(
+                enabled = true,
+                onClick = {
+                    trainingViewModel?.navHostController?.navigate(Destination.AOCSStatus)
+                },
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp)
+            ) {
+                Text(
+                    text = "Lihat Status AOCS Detail",
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+        }
+
 
         Spacer(Modifier.weight(1f))
 
@@ -254,8 +277,10 @@ fun TrainingView(
         }
 
         LaunchedEffect(Unit){
-            trainingViewModel?.reInit()
-            Toast.makeText(trainingViewModel?.app?.baseContext, "Training dengan total : ${trainingViewModel?.annotateViewModel?.datasetManager?.value?.getDataSize()}", Toast.LENGTH_SHORT).show()
+            val started = trainingViewModel?.reInit() ?: false
+            if (started) {
+                Toast.makeText(trainingViewModel?.app?.baseContext, "Training dengan total : ${trainingViewModel?.annotateViewModel?.datasetManager?.value?.getDataSize()}", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 }

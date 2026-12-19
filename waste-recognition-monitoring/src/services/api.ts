@@ -1,0 +1,141 @@
+const API_BASE = import.meta.env.VITE_API_BASE || '';
+
+function getAuthHeaders(): Record<string, string> {
+  const token = localStorage.getItem('aocs_token');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+      ...(options.headers || {}),
+    },
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(text || `HTTP ${res.status}`);
+  }
+  const json = await res.json();
+  return (json && typeof json === 'object' && 'data' in json && json.data !== undefined
+    ? json.data
+    : json) as T;
+}
+
+export interface AOCSClientStat {
+  user_id?: string;
+  client_id?: string;
+  username?: string;
+  norm?: number;
+  weighted_norm?: number;
+  weight?: number;
+  probability?: number;
+  p_i?: number;
+  selected?: boolean;
+  uploaded?: boolean;
+  data_count?: number;
+  model_version?: number | string;
+  updated_at?: string;
+}
+
+export interface AOCSRoundResponse {
+  round_id?: string;
+  round_number?: number;
+  round?: number;
+  current_round?: number;
+  model_version?: number | string;
+  status?: string;
+  expected_batch_size?: number;
+  j_max?: number;
+  eta_g?: number;
+  total_participants?: number;
+  total_clients?: number;
+  selected_count?: number;
+  uploaded_weight_count?: number;
+  u_total?: number;
+  participants?: AOCSClientStat[];
+  clients?: AOCSClientStat[];
+  client_norms?: AOCSClientStat[];
+  [key: string]: unknown;
+}
+
+export interface AOCSConfig {
+  enable_aocs?: boolean;
+  expected_batch_size?: number;
+  j_max?: number;
+  eta_g?: number;
+  auto_update_model?: boolean;
+  [key: string]: unknown;
+}
+
+export interface GlobalModelInfo {
+  model_version?: number | string;
+  version?: number | string;
+  accuracy?: number;
+  loss?: number;
+  updated_at?: string;
+  [key: string]: unknown;
+}
+
+export interface ModelEvaluationItem {
+  accuracy: number[];
+  error_rate: number[];
+  recall: number[];
+  precision: number[];
+  f1_score: number[];
+  loss: number;
+  confusion_matrix: number[][];
+  model_version: string;
+  created_at: number;
+}
+
+export const api = {
+  login: (username: string, password: string) =>
+    request<{
+      authToken?: string;
+      access_token?: string;
+      token?: string;
+      userId?: string;
+      expiresAt?: number;
+    }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+
+  getCurrentRound: () => request<AOCSRoundResponse>('/api/aocs/round/current'),
+
+  getAocsStatus: () => request<Record<string, unknown>>('/api/aocs/status'),
+
+  getAocsConfig: () => request<AOCSConfig>('/api/aocs/config'),
+
+  updateAocsConfig: (config: AOCSConfig) =>
+    request<AOCSConfig>('/api/aocs/config', {
+      method: 'PUT',
+      body: JSON.stringify(config),
+    }),
+
+  triggerSelection: (expectedBatchSize?: number) =>
+    request<Record<string, unknown>>('/api/aocs/round/select', {
+      method: 'POST',
+      body: JSON.stringify(
+        expectedBatchSize ? { expected_batch_size: expectedBatchSize } : {},
+      ),
+    }),
+
+  getModelInfo: () => request<GlobalModelInfo>('/api/model/info'),
+
+  getModelWeights: () => request<{ weights?: unknown[]; data?: unknown[] }>('/api/model/weights'),
+
+  triggerAggregation: () => request<Record<string, unknown>>('/api/model/update'),
+
+  evaluateModel: () => request<Record<string, unknown>>('/api/model/evaluate'),
+
+  getEvaluationResults: () => request<ModelEvaluationItem[]>('/api/model/evaluation'),
+  resetRound: () =>
+    request<Record<string, unknown>>('/api/aocs/round/reset', {
+      method: 'POST',
+    }),
+};

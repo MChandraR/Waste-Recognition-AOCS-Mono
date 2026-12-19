@@ -169,3 +169,42 @@ class S3Service:
         except Exception as e:
             print(f"❌ Gagal menyalin objek: {e}")
             return False
+
+    def copy_prefix(self, source_prefix: str, dest_prefix: str, bucket=None) -> int:
+        """Copy all objects under source_prefix to dest_prefix. Returns count copied."""
+        if bucket is None:
+            bucket = self.bucket_name
+        src = source_prefix.rstrip("/") + "/"
+        dst = dest_prefix.rstrip("/") + "/"
+        copied = 0
+        paginator = self.s3_client.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=bucket, Prefix=src):
+            for obj in page.get("Contents", []):
+                key = obj["Key"]
+                if key.endswith("/"):
+                    continue
+                rel = key[len(src):]
+                dest_key = f"{dst}{rel}"
+                if self.copy_object(key, dest_key, source_bucket=bucket, dest_bucket=bucket):
+                    copied += 1
+        return copied
+
+    def move_prefix(self, source_prefix: str, dest_prefix: str, bucket=None) -> int:
+        """Move all objects under source_prefix to dest_prefix (copy + delete). Returns count moved."""
+        if bucket is None:
+            bucket = self.bucket_name
+        src = source_prefix.rstrip("/") + "/"
+        dst = dest_prefix.rstrip("/") + "/"
+        moved = 0
+        paginator = self.s3_client.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=bucket, Prefix=src):
+            for obj in page.get("Contents", []):
+                key = obj["Key"]
+                if key.endswith("/"):
+                    continue
+                rel = key[len(src):]
+                dest_key = f"{dst}{rel}"
+                if self.copy_object(key, dest_key, source_bucket=bucket, dest_bucket=bucket):
+                    self.s3_client.delete_object(Bucket=bucket, Key=key)
+                    moved += 1
+        return moved
