@@ -107,14 +107,28 @@ class AOCSController:
         response: Response,
         aocs_service: AOCSService,
         s3_service=None,
+        global_model=None,
+        global_model_info_service: GlobalModelInfoService = None,
         auth: HTTPAuthorizationCredentials = None,
     ):
+        import asyncio
+
         verify_jwt_access_token(auth, adminonly=True)
         result = aocs_service.reset_rounds(s3_service=s3_service)
+
+        if global_model_info_service is not None:
+            default_info = GlobalModelInfoService.build_default_model_info()
+            await global_model_info_service.updateModelInfo(default_info)
+
+        if global_model is not None:
+            reload_info = await asyncio.to_thread(global_model.reload_model)
+            await global_model.saveClassifierParams()
+            result["model_reload"] = reload_info
+
         response.status_code = status.HTTP_200_OK
         return ResponseBody[dict](
             status=response.status_code,
-            message="Berhasil mereset round AOCS dan mengarsipkan data lama.",
+            message="Berhasil mereset round AOCS, mengarsipkan data lama, dan memuat ulang base model.",
             data=result,
         )
 

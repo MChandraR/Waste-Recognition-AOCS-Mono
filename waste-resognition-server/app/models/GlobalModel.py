@@ -16,6 +16,7 @@ from app.services.ClassifierParamService import ClassifierParamService
 from app.models.domain.ClassifierParamModel import ClassifierParamModel
 import asyncio
 import io
+import os
 import tempfile
 from torchvision import transforms
 from app.utils.ConfusionMatrix import ConfusionMatrix
@@ -38,6 +39,29 @@ class GlobalModel():
         model_source = s3_service.download_obj(bucket=s3_service.bucket_name, object_name="models/model.pth") if s3_service is not None and True  else "model_fixed_production.pth"
         self.model = torch.load(model_source, map_location=device, weights_only=False)
         self.model.eval()
+
+    def reload_model(self) -> dict:
+        """Reload the active global model in memory from S3 (if ENABLE_S3=true) or local storage."""
+        from app.utils.StorageUtil import is_s3_enabled
+
+        device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+        if is_s3_enabled() and self.s3_service is not None:
+            model_source = self.s3_service.download_obj(
+                bucket=self.s3_service.bucket_name,
+                object_name="models/model.pth",
+            )
+            source_desc = f"s3://{self.s3_service.bucket_name}/models/model.pth"
+        else:
+            if os.path.exists("models/model.pth"):
+                model_source = "models/model.pth"
+            else:
+                model_source = "model_fixed_production.pth"
+            source_desc = model_source
+
+        self.model = torch.load(model_source, map_location=device, weights_only=False)
+        self.model.eval()
+        print(f"✅ GlobalModel berhasil dimuat ulang dari {source_desc}")
+        return {"reloaded": True, "source": source_desc, "device": str(device)}
         # self.backboneBuffer = self.getBackboneModdel()
         # self.saveBackboneModel()
         # try:

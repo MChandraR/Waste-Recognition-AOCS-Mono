@@ -5,6 +5,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.controller.AOCSController import AOCSController
 from app.core.dependencies import (
     getAOCSService,
+    getGlobalModel,
     getGlobalModelInfoService,
     getS3Service,
     getUserService,
@@ -87,12 +88,16 @@ def AOCSRoute(router):
         response: Response,
         aocs_service: AOCSService = Depends(getAOCSService),
         s3_service = Depends(getS3Service),
+        global_model = Depends(getGlobalModel),
+        global_model_info_service: GlobalModelInfoService = Depends(getGlobalModelInfoService),
         auth: HTTPAuthorizationCredentials = Depends(security),
     ):
         return await AOCSController.reset_rounds(
             response=response,
             aocs_service=aocs_service,
             s3_service=s3_service,
+            global_model=global_model,
+            global_model_info_service=global_model_info_service,
             auth=auth,
         )
 
