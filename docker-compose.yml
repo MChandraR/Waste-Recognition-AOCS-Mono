@@ -39,6 +39,9 @@ services:
       PYTHONPATH: /app
     volumes:
       - ./waste-resognition-server/app:/app/app
+      - ./waste-resognition-server/dataset:/app/dataset
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app/app
+    shm_size: "4gb"
 
   monitoring:
     image: node:20-alpine
