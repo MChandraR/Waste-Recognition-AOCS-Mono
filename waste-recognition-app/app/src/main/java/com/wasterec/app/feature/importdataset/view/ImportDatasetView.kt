@@ -1,45 +1,44 @@
 package com.wasterec.app.feature.importdataset.view
 
-import android.widget.Toast
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.wasterec.app.feature.importdataset.components.LabelListCard
-//import com.wasterec.app.feature.importdataset.data.datasetClassList
 import com.wasterec.app.feature.importdataset.viewmodel.ImportDatasetViewModel
-import com.wasterec.app.feature.training.ui.trainingColorList
 import com.wasterec.app.model.Destination
 import com.wasterec.app.shared.components.AlertWithConfirmation
 import com.wasterec.app.shared.components.MyButton
+import com.wasterec.app.shared.components.SecondaryButton
 import com.wasterec.app.ui.color.ColorAsset
 import com.wasterec.app.ui.theme.Typography
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +47,16 @@ import kotlinx.coroutines.Dispatchers
 fun ImportDatasetView(
     importDatasetViewModel: ImportDatasetViewModel? = null,
 ){
+    val folderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri: Uri? ->
+        if (treeUri != null) {
+            importDatasetViewModel?.importDatasetFromFolder(treeUri)
+        }
+    }
+
+    val isImporting = importDatasetViewModel?.isImportingFromFolder?.value ?: false
+
     BackHandler() {
         importDatasetViewModel?.showCancelConfirmDialog?.value = true
     }
@@ -60,9 +69,11 @@ fun ImportDatasetView(
 
     Box (modifier = Modifier.background(Color.White).fillMaxSize()){
         Column(
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
         ) {
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.weight(.5f))
 
             Text(
                 buildAnnotatedString {
@@ -109,7 +120,7 @@ fun ImportDatasetView(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.weight(.5f))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -121,7 +132,7 @@ fun ImportDatasetView(
                         value.className,
                         "(${(importDatasetViewModel?.classCount?.get(idx)) ?: 0} gambar)",
                         leadingIcon = value.icon,
-                        modifier = Modifier.height(75.dp).clickable {
+                        modifier = Modifier.height(75.dp).clickable(enabled = !isImporting) {
                             importDatasetViewModel?.resetState()
                             importDatasetViewModel?.selectedLabel?.value = value
                             importDatasetViewModel?.selectedIndex?.value =
@@ -132,13 +143,47 @@ fun ImportDatasetView(
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.weight(.5f))
+
+            SecondaryButton(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp).fillMaxWidth(),
+                borderColor = ColorAsset.primaryBlue,
+                contentColor = ColorAsset.primaryBlue,
+                enabled = !isImporting,
+                onClick = {
+                    folderPickerLauncher.launch(null)
+                }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                ) {
+                    if (isImporting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = ColorAsset.primaryBlue
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            "Mengimpor dari Folder...",
+                            fontSize = Typography.titleMedium.fontSize
+                        )
+                    } else {
+                        Text(
+                            "Import Dataset dari Folder",
+                            fontSize = Typography.titleMedium.fontSize
+                        )
+                    }
+                }
+            }
 
             MyButton(
                 modifier = Modifier.padding(10.dp).fillMaxWidth(),
-                enabled = ((importDatasetViewModel?.trainignDataset?.size
+                enabled = !isImporting && (((importDatasetViewModel?.trainignDataset?.size
                     ?: 0) >= 100 && (importDatasetViewModel?.isClassCountMeetRequirement?.value
-                    ?: true)) || false,
+                    ?: true)) || false),
                 onClick = {
                     importDatasetViewModel?.navHostController?.navigate(Destination.Annotate)
                 }
