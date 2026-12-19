@@ -73,7 +73,7 @@ fun ImportDatasetView(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.weight(.5f))
 
             Text(
                 buildAnnotatedString {
@@ -143,7 +143,7 @@ fun ImportDatasetView(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.weight(.5f))
 
             SecondaryButton(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp).fillMaxWidth(),
