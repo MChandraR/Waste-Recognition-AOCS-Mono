@@ -117,6 +117,16 @@ class AOCSService:
         if request.eta_g is not None:
             current["eta_g"] = request.eta_g
         self.repository.save_config(current)
+        active_round = self.repository.get_active_round()
+        if active_round:
+            self.repository.update_round(
+                active_round["_id"],
+                {
+                    "expected_batch_size": current["expected_batch_size"],
+                    "j_max": current["j_max"],
+                    "eta_g": current["eta_g"],
+                },
+            )
         return current
 
     # ------------------------------------------------------------------
