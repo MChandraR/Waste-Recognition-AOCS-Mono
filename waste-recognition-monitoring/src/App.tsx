@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Settings,
   Sliders,
+  Trash2,
   Users,
   X,
   Zap,
@@ -62,6 +63,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'monitoring' | 'users'>('monitoring');
   const [selectedClientDetail, setSelectedClientDetail] =
     useState<AOCSClientStat | null>(null);
+  const [removingParticipantId, setRemovingParticipantId] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -210,6 +212,41 @@ export default function App() {
       setError(err instanceof Error ? err.message : 'Failed to reset round');
     } finally {
       setActionLoading(null);
+    }
+  };
+
+  const handleRemoveParticipant = async (
+    e: React.MouseEvent,
+    participant: AOCSClientStat,
+  ) => {
+    e.stopPropagation();
+    const targetUserId = participant.user_id || participant.client_id;
+    if (!targetUserId) {
+      setError('User ID partisipan tidak ditemukan.');
+      return;
+    }
+    const label = participant.username || targetUserId;
+    if (
+      !window.confirm(
+        `Hapus "${label}" dari ronde AOCS ini? Data training_session dan global_weight terkait juga akan dihapus.`,
+      )
+    ) {
+      return;
+    }
+    setRemovingParticipantId(targetUserId);
+    setError(null);
+    setNotice(null);
+    try {
+      await api.removeAocsParticipant(targetUserId, roundData?.round_id);
+      if (selectedClientDetail?.user_id === targetUserId) {
+        setSelectedClientDetail(null);
+      }
+      setNotice(`Partisipan "${label}" beserta data training & bobot terkait berhasil dihapus.`);
+      await fetchAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menghapus partisipan');
+    } finally {
+      setRemovingParticipantId(null);
     }
   };
 
@@ -462,13 +499,14 @@ export default function App() {
                     <th className="px-4 py-3 font-medium">Prob (p_i^k)</th>
                     <th className="px-4 py-3 font-medium">Selected (S^k)</th>
                     <th className="px-4 py-3 font-medium">Weight Uploaded</th>
+                    <th className="px-4 py-3 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {clients.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={5}
+                        colSpan={6}
                         className="px-5 py-8 text-center text-xs text-slate-500"
                       >
                         No client statistics available for the current round yet.
@@ -513,6 +551,22 @@ export default function App() {
                           </td>
                           <td className="px-4 py-3 text-xs text-slate-600">
                             {isUploaded ? 'Yes' : 'Pending'}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={(e) => handleRemoveParticipant(e, c)}
+                              disabled={
+                                removingParticipantId === (c.user_id || c.client_id)
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                              title="Hapus client dari ronde AOCS ini"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              {removingParticipantId === (c.user_id || c.client_id)
+                                ? 'Menghapus...'
+                                : 'Hapus'}
+                            </button>
                           </td>
                         </tr>
                       );

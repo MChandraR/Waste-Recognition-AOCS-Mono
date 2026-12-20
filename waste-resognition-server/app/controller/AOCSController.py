@@ -1,3 +1,4 @@
+from typing import Optional
 from fastapi import Response, status
 from fastapi.security import HTTPAuthorizationCredentials
 
@@ -130,6 +131,26 @@ class AOCSController:
             status=response.status_code,
             message="Berhasil mereset round AOCS, mengarsipkan data lama, dan memuat ulang base model.",
             data=result,
+        )
+
+    @staticmethod
+    async def remove_participant(
+        response: Response,
+        user_id: str,
+        aocs_service: AOCSService,
+        round_id: Optional[str] = None,
+        auth: HTTPAuthorizationCredentials = None,
+    ):
+        verify_jwt_access_token(auth, adminonly=True)
+        status_code, message, data = aocs_service.remove_participant_from_round(
+            user_id=user_id,
+            round_id=round_id,
+        )
+        response.status_code = status_code
+        return ResponseBody[AOCSRoundSummaryResponse](
+            status=status_code,
+            message=message,
+            data=AOCSRoundSummaryResponse(**data) if data else None,
         )
 
     @staticmethod

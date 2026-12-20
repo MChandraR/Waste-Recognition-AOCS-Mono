@@ -1,5 +1,5 @@
 from typing import Optional
-from bson import ObjectId
+from bson.objectid import ObjectId
 
 from app.models.api_request.AOCSNormRequestModel import (
     AOCSConfigRequestModel,
@@ -555,6 +555,58 @@ class AOCSService:
             "archived_counts": archived_counts,
             "storage": storage_info,
         }
+
+    def remove_participant_from_round(
+        self, user_id: str, round_id: Optional[str] = None
+    ) -> tuple[int, str, Optional[dict]]:
+        round_doc = (
+            self.repository.get_by_id(round_id)
+            if round_id
+            else self.repository.get_active_round()
+        )
+        if not round_doc:
+            return 404, "AOCS round not found.", None
+
+        participant = self._find_participant(round_doc, user_id)
+        if not participant:
+            return 404, "Participant not found in this AOCS round.", None
+
+        target_round_id = str(round_doc["_id"])
+        db = self.repository.mongoDBService.get_db()
+        ts_col = db.get("training_sessions") if isinstance(db, dict) else db["training_sessions"]
+        gw_col = db.get("global_weights") if isinstance(db, dict) else db["global_weights"]
+
+        weight_ids_to_delete: list[ObjectId] = []
+        p_weight_id = participant.get("weight_id")
+        if p_weight_id and ObjectId.is_valid(str(p_weight_id)):
+            weight_ids_to_delete.append(ObjectId(str(p_weight_id)))
+
+        if ts_col is not None and hasattr(ts_col, "find"):
+            session_docs = ts_col.find(
+                {"user_id": user_id, "round_id": target_round_id}
+            )
+            for s in session_docs:
+                w_id = s.get("weight_id")
+                if w_id and ObjectId.is_valid(str(w_id)):
+                    obj_w = ObjectId(str(w_id))
+                    if obj_w not in weight_ids_to_delete:
+                        weight_ids_to_delete.append(obj_w)
+
+        if gw_col is not None and weight_ids_to_delete and hasattr(gw_col, "delete_many"):
+            gw_col.delete_many({"_id": {"$in": weight_ids_to_delete}})
+
+        if ts_col is not None and hasattr(ts_col, "delete_many"):
+            ts_col.delete_many({"user_id": user_id, "round_id": target_round_id})
+
+        self.repository.remove_participant(round_doc["_id"], user_id)
+
+        updated_round = self.repository.get_by_id(target_round_id)
+        summary = (
+            self._format_round_summary_with_usernames(updated_round)
+            if updated_round
+            else None
+        )
+        return 200, "Participant removed from AOCS round.", summary
 
     @staticmethod
     def _find_participant(round_doc: dict, user_id: str) -> Optional[dict]:
