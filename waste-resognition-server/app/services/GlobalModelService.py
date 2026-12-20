@@ -91,12 +91,19 @@ class GlobalModelService:
                 weight_id = newWeightEntry["id"]
                 training_id = str(newWeight.inserted_id)
 
-                auto_update_enabled = (
-                    aocsService.get_config().get("auto_update_model", self.auto_update_model)
-                    if aocsService is not None
-                    else self.auto_update_model
-                )
-
+                # === [DISABLED] Agregasi otomatis saat upload bobot (POST /api/model/weights) ===
+                # Agregasi model sekarang HANYA dapat dilakukan secara manual melalui
+                # GET /api/model/update (api.triggerAggregation / tombol "Trigger Weight Aggregation").
+                # Blok auto-update di-koment agar tidak ada agregasi otomatis ketika klien
+                # mengunggah bobot. Pembuatan entri bobot & training session tetap dijalankan
+                # agar data tersedia saat agregasi manual dipicu.
+                #
+                # auto_update_enabled = (
+                #     aocsService.get_config().get("auto_update_model", self.auto_update_model)
+                #     if aocsService is not None
+                #     else self.auto_update_model
+                # )
+                #
                 should_trigger_aggregation = False
                 if aocs_round_id and aocsService is not None:
                     all_selected_uploaded = aocsService.mark_weight_uploaded_and_check_ready(
@@ -105,22 +112,22 @@ class GlobalModelService:
                         weight_id=weight_id,
                         training_id=training_id,
                     )
-                    should_trigger_aggregation = auto_update_enabled and all_selected_uploaded
+                    # should_trigger_aggregation = auto_update_enabled and all_selected_uploaded
                 else:
                     trainingSessionProgress = await trainingSessionService.checkTrainingSessionProgress()
-                    should_trigger_aggregation = bool(
-                        auto_update_enabled
-                        and trainingSessionProgress
-                        and trainingSessionProgress["total_data_training"] == trainingSessionProgress["total_user_assigned"]
-                    )
-
-                if should_trigger_aggregation:
-                    print("Training telah memenuhi syarat, memulai proses agregasi model ")
-                    try:
-                        loop = asyncio.get_running_loop()
-                        loop.create_task(self.updateGlobalModel(trainingSessionService=trainingSessionService, globalModelInfoService=globalModelInfoService, globalModel=globalModel, aocsService=aocsService))
-                    except RuntimeError: 
-                        asyncio.run(self.updateGlobalModel(trainingSessionService=trainingSessionService, globalModelInfoService=globalModelInfoService, globalModel=globalModel, aocsService=aocsService))
+                    # should_trigger_aggregation = bool(
+                    #     auto_update_enabled
+                    #     and trainingSessionProgress
+                    #     and trainingSessionProgress["total_data_training"] == trainingSessionProgress["total_user_assigned"]
+                    # )
+                
+                # if should_trigger_aggregation:
+                #     print("Training telah memenuhi syarat, memulai proses agregasi model ")
+                #     try:
+                #         loop = asyncio.get_running_loop()
+                #         loop.create_task(self.updateGlobalModel(trainingSessionService=trainingSessionService, globalModelInfoService=globalModelInfoService, globalModel=globalModel, aocsService=aocsService))
+                #     except RuntimeError: 
+                #         asyncio.run(self.updateGlobalModel(trainingSessionService=trainingSessionService, globalModelInfoService=globalModelInfoService, globalModel=globalModel, aocsService=aocsService))
             except Exception as e:
                 print("Error adding updated weight to queue:", str(e))
                 return 500, "Failed to add updated weight to queue due to an internal error.", None
