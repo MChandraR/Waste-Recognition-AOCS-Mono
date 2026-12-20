@@ -101,6 +101,22 @@ def AOCSRoute(router):
             auth=auth,
         )
 
+    @router.delete("/api/aocs/round/participant/{user_id}")
+    async def remove_aocs_participant(
+        user_id: str,
+        response: Response,
+        round_id: Optional[str] = None,
+        aocs_service: AOCSService = Depends(getAOCSService),
+        auth: HTTPAuthorizationCredentials = Depends(security),
+    ):
+        return await AOCSController.remove_participant(
+            response=response,
+            user_id=user_id,
+            aocs_service=aocs_service,
+            round_id=round_id,
+            auth=auth,
+        )
+
     @router.get("/api/aocs/config")
     async def get_aocs_config(
         response: Response,

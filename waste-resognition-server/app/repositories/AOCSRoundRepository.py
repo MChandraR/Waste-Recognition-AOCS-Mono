@@ -70,6 +70,12 @@ class AOCSRoundRepository:
             },
         )
 
+    def remove_participant(self, round_id: ObjectId, user_id: str):
+        return self.database.update_one(
+            {"_id": round_id},
+            {"$pull": {"participants": {"user_id": user_id}}},
+        )
+
     def get_config(self) -> Optional[dict]:
         return self.config_database.find_one({"_id": "default"})
 

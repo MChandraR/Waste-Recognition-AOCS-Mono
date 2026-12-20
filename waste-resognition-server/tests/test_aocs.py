@@ -32,7 +32,21 @@ class FakeMongoCollection:
         if isinstance(id_filter, dict) and "$in" in id_filter:
             allowed = {str(x) for x in id_filter["$in"]}
             return [d for d in self.docs if str(d.get("_id")) in allowed]
-        return list(self.docs)
+        return [
+            d for d in self.docs
+            if all(d.get(k) == v for k, v in query.items())
+        ]
+
+    def delete_many(self, query: dict):
+        id_filter = query.get("_id", {})
+        if isinstance(id_filter, dict) and "$in" in id_filter:
+            to_del = {str(x) for x in id_filter["$in"]}
+            self.docs[:] = [d for d in self.docs if str(d.get("_id")) not in to_del]
+            return
+        self.docs[:] = [
+            d for d in self.docs
+            if not all(d.get(k) == v for k, v in query.items())
+        ]
 
 
 class FakeMongoDBService:
@@ -40,6 +54,7 @@ class FakeMongoDBService:
         self._collections = {
             "aocs_rounds": FakeMongoCollection(rounds),
             "training_sessions": FakeMongoCollection([]),
+            "global_weights": FakeMongoCollection([]),
             "global_model_info": FakeMongoCollection([{"model_version": "1.0.0"}]),
             "users": FakeMongoCollection(users if users is not None else []),
         }
@@ -112,6 +127,14 @@ class InMemoryAOCSRoundRepository:
                 p["weight_uploaded"] = True
                 p["weight_id"] = weight_id
                 p["training_id"] = training_id
+
+    def remove_participant(self, round_id: ObjectId, user_id: str):
+        r = self.get_by_id(str(round_id))
+        if not r:
+            return
+        r["participants"] = [
+            p for p in r["participants"] if p.get("user_id") != user_id
+        ]
 
     def get_config(self):
         return self.config
@@ -589,6 +612,50 @@ class TestAOCSRoundLifecycle(unittest.IsolatedAsyncioTestCase):
             prob = p["sampling_prob"]
             self.assertTrue(0.0 <= r <= 1.0)
             self.assertEqual(p["selected"], r < prob)
+
+    async def test_remove_participant_cleans_up_session_weights_and_round(self):
+        repo = InMemoryAOCSRoundRepository()
+        repo.save_config(
+            {"enable_aocs": True, "expected_batch_size": 2, "j_max": 4, "eta_g": 1.0}
+        )
+        service = AOCSService(repo)
+        user_service = FakeUserService({"u1", "u2"})
+        model_info_service = FakeGlobalModelInfoService()
+
+        _, _, d1 = await service.submit_client_norm(
+            user_id="u1",
+            payload=AOCSNormRequestModel(
+                num_sample=50, update_norm=2.0, model_version="1.0.0"
+            ),
+            user_service=user_service,
+            global_model_info_service=model_info_service,
+        )
+        await service.submit_client_norm(
+            user_id="u2",
+            payload=AOCSNormRequestModel(
+                num_sample=50, update_norm=3.0, model_version="1.0.0"
+            ),
+            user_service=user_service,
+            global_model_info_service=model_info_service,
+        )
+        round_id = d1["round_id"]
+        w1_id = ObjectId()
+        t1_id = ObjectId()
+        service.mark_weight_uploaded_and_check_ready(round_id, "u1", str(w1_id), str(t1_id))
+
+        repo.mongoDBService._collections["global_weights"].docs.append(
+            {"_id": w1_id, "weights": "abc"}
+        )
+        repo.mongoDBService._collections["training_sessions"].docs.append(
+            {"_id": t1_id, "user_id": "u1", "round_id": round_id, "weight_id": str(w1_id)}
+        )
+
+        code, _, summary = service.remove_participant_from_round("u1", round_id)
+        self.assertEqual(code, 200)
+        self.assertEqual(len(summary["participants"]), 1)
+        self.assertEqual(summary["participants"][0]["user_id"], "u2")
+        self.assertEqual(len(repo.mongoDBService._collections["global_weights"].docs), 0)
+        self.assertEqual(len(repo.mongoDBService._collections["training_sessions"].docs), 0)
 
 
 if __name__ == "__main__":
