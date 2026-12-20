@@ -676,6 +676,26 @@ export default function App() {
                   Auto Update Global Model
                 </label>
 
+                <label className="flex items-start gap-2 text-xs text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(config.bypass_aocs_weight_upload)}
+                    onChange={(e) =>
+                      setConfig({
+                        ...config,
+                        bypass_aocs_weight_upload: e.target.checked,
+                      })
+                    }
+                    className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span>
+                    Bypass AOCS Selection on Weight Upload
+                    <span className="block text-[11px] text-slate-500">
+                      Izinkan semua client (terpilih maupun tidak) tetap mengunggah bobot ke server
+                    </span>
+                  </span>
+                </label>
+
                 <button
                   type="submit"
                   disabled={actionLoading === 'config'}
@@ -1174,11 +1194,28 @@ export default function App() {
                     </div>
                   </div>
 
+                  {/* Independent Bernoulli Sampling Proof */}
+                  <div className="rounded-lg border border-slate-200 bg-white p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-700">
+                        5. Undian Independent Bernoulli Sampling (r &lt; p_i^k)
+                      </span>
+                      <span className="font-mono text-xs font-semibold text-slate-900">
+                        {typeof c.sampling_random_draw === 'number' && typeof p_i === 'number'
+                          ? `r = ${formatNumber(c.sampling_random_draw, 4)} ${c.sampling_random_draw < p_i ? '<' : '≥'} p = ${formatNumber(p_i, 4)} → ${c.selected ? 'Terpilih' : 'Tidak Terpilih'}`
+                          : 'Belum ada data undian'}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Sistem membangkitkan bilangan acak r ∈ [0, 1) saat Trigger Selection{c.sampling_seed !== undefined && c.sampling_seed !== null ? ` (seed: ${c.sampling_seed})` : ''}. Klien terpilih jika r &lt; p_i^k.
+                    </p>
+                  </div>
+
                   {/* Unbiased Aggregation Scaling Factor */}
                   <div className="rounded-lg border border-slate-200 bg-white p-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-medium text-slate-700">
-                        5. Faktor Scaling Agregasi FedAvg (w_i / p_i^k)
+                        6. Faktor Scaling Agregasi FedAvg (w_i / p_i^k)
                       </span>
                       <span className="font-mono text-sm font-semibold text-blue-700">
                         {c.selected && aggScale !== undefined

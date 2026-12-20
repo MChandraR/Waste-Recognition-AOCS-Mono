@@ -36,6 +36,8 @@ export interface AOCSClientStat {
   client_weight?: number;
   probability?: number;
   sampling_prob?: number;
+  sampling_random_draw?: number;
+  sampling_seed?: number | null;
   p_i?: number;
   selected?: boolean;
   uploaded?: boolean;
@@ -81,6 +83,7 @@ export interface AOCSConfig {
   j_max?: number;
   eta_g?: number;
   auto_update_model?: boolean;
+  bypass_aocs_weight_upload?: boolean;
   [key: string]: unknown;
 }
 

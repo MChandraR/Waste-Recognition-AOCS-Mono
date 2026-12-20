@@ -14,6 +14,7 @@ from app.fl_core.aocs import (
     compute_aocs_probabilities as fl_compute_aocs_probabilities,
     compute_client_weights as fl_compute_client_weights,
     sample_clients as fl_sample_clients,
+    sample_clients_with_draws as fl_sample_clients_with_draws,
 )
 
 
@@ -36,6 +37,7 @@ class AOCSService:
         self.default_j_max = settings.aocs_j_max
         self.default_eta_g = settings.aocs_eta_g
         self.default_auto_update_model = settings.auto_update_model
+        self.default_bypass_aocs_weight_upload = settings.aocs_bypass_weight_upload
 
     # ------------------------------------------------------------------
     # Pure Mathematical Core — Algorithm 2 (Chen et al., TMLR 2022)
@@ -102,6 +104,12 @@ class AOCSService:
                 "auto_update_model": bool(
                     stored.get("auto_update_model", self.default_auto_update_model)
                 ),
+                "bypass_aocs_weight_upload": bool(
+                    stored.get(
+                        "bypass_aocs_weight_upload",
+                        self.default_bypass_aocs_weight_upload,
+                    )
+                ),
             }
         return {
             "enable_aocs": self.default_enable_aocs,
@@ -109,6 +117,7 @@ class AOCSService:
             "j_max": self.default_j_max,
             "eta_g": self.default_eta_g,
             "auto_update_model": self.default_auto_update_model,
+            "bypass_aocs_weight_upload": self.default_bypass_aocs_weight_upload,
         }
 
     def update_config(self, request: AOCSConfigRequestModel) -> dict:
@@ -123,6 +132,8 @@ class AOCSService:
             current["eta_g"] = request.eta_g
         if request.auto_update_model is not None:
             current["auto_update_model"] = request.auto_update_model
+        if request.bypass_aocs_weight_upload is not None:
+            current["bypass_aocs_weight_upload"] = request.bypass_aocs_weight_upload
         self.repository.save_config(current)
         active_round = self.repository.get_active_round()
         if active_round:
@@ -268,12 +279,14 @@ class AOCSService:
             expected_batch_size=round_doc["expected_batch_size"],
             j_max=round_doc["j_max"],
         )
-        selections = self.sample_clients(probs, seed=seed)
+        selections, random_draws = fl_sample_clients_with_draws(probs, seed=seed)
 
         for idx, participant in enumerate(participants):
             participant["client_weight"] = float(client_weights[idx])
             participant["weighted_norm"] = float(weighted_norms[idx])
             participant["sampling_prob"] = float(probs[idx])
+            participant["sampling_random_draw"] = float(random_draws[idx])
+            participant["sampling_seed"] = seed
             participant["selected"] = bool(selections[idx])
 
         selected_count = sum(1 for s in selections if s)
@@ -369,15 +382,23 @@ class AOCSService:
     def validate_and_get_selected_participant(
         self, round_id: str, user_id: str
     ) -> tuple[Optional[dict], Optional[dict], Optional[str]]:
+        bypass = self.get_config().get("bypass_aocs_weight_upload", False)
         round_doc = self.repository.get_by_id(round_id)
         if not round_doc:
             return None, None, "AOCS round not found."
-        if round_doc["status"] != "collecting_weights":
+        valid_statuses = (
+            ("collecting_norms", "collecting_weights")
+            if bypass
+            else ("collecting_weights",)
+        )
+        if round_doc["status"] not in valid_statuses:
             return None, None, f"AOCS round is in '{round_doc['status']}' state, not accepting weights."
         participant = self._find_participant(round_doc, user_id)
         if not participant:
+            if bypass:
+                return round_doc, {}, None
             return None, None, "User did not submit norm for this AOCS round."
-        if not participant.get("selected"):
+        if not participant.get("selected") and not bypass:
             return None, None, "User was not selected by AOCS for this round; weight upload skipped."
         if participant.get("weight_uploaded"):
             return None, None, "User has already uploaded weights for this AOCS round."

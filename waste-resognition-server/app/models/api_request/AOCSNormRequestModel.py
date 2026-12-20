@@ -25,6 +25,7 @@ class AOCSConfigRequestModel(BaseModel):
     eta_g: Optional[float] = Field(default=None, gt=0.0, description="Global learning rate η_g (default 1.0)")
     enable_aocs: Optional[bool] = Field(default=None, description="Aktifkan atau nonaktifkan mode AOCS")
     auto_update_model: Optional[bool] = Field(default=None, description="Aktifkan atau nonaktifkan agregasi otomatis model global (default false/manual)")
+    bypass_aocs_weight_upload: Optional[bool] = Field(default=None, description="Izinkan pengiriman bobot dari client meski tidak terpilih AOCS")
 
 
 class AOCSSelectRequestModel(BaseModel):

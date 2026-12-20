@@ -60,3 +60,4 @@ class AOCSConfigResponse(BaseModel):
     j_max: int
     eta_g: float
     auto_update_model: bool = False
+    bypass_aocs_weight_upload: bool = False
