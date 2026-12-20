@@ -676,6 +676,26 @@ export default function App() {
                   Auto Update Global Model
                 </label>
 
+                <label className="flex items-start gap-2 text-xs text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(config.bypass_aocs_weight_upload)}
+                    onChange={(e) =>
+                      setConfig({
+                        ...config,
+                        bypass_aocs_weight_upload: e.target.checked,
+                      })
+                    }
+                    className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                  />
+                  <span>
+                    Bypass AOCS Selection on Weight Upload
+                    <span className="block text-[11px] text-slate-500">
+                      Izinkan semua client (terpilih maupun tidak) tetap mengunggah bobot ke server
+                    </span>
+                  </span>
+                </label>
+
                 <button
                   type="submit"
                   disabled={actionLoading === 'config'}

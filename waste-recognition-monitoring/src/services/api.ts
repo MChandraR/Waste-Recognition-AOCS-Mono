@@ -81,6 +81,7 @@ export interface AOCSConfig {
   j_max?: number;
   eta_g?: number;
   auto_update_model?: boolean;
+  bypass_aocs_weight_upload?: boolean;
   [key: string]: unknown;
 }
 

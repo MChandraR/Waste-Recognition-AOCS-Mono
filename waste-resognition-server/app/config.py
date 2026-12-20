@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     aocs_expected_batch_size: int = Field(default=3, ge=1, description="AOCS expected_batch_size (m)")
     aocs_j_max: int = Field(default=4, ge=1, le=50, description="Maksimum iterasi kalibrasi AOCS")
     aocs_eta_g: float = Field(default=1.0, gt=0.0, description="Global learning rate η_g untuk AOCS")
+    aocs_bypass_weight_upload: bool = Field(default=False, description="Izinkan client tidak terpilih AOCS tetap mengunggah bobot")
 
     # --- Infrastructure / Security ---
     mongo_uri: str = Field(default="mongodb://localhost:27017", description="MongoDB connection URI")
