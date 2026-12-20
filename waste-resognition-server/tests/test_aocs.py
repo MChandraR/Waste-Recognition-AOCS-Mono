@@ -507,6 +507,60 @@ class TestAOCSRoundLifecycle(unittest.IsolatedAsyncioTestCase):
         summary = service.get_current_round_summary()
         self.assertEqual(summary["participants"][0]["username"], "client_alpha")
 
+    async def test_bypass_aocs_weight_upload_config_and_validation(self):
+        repo = InMemoryAOCSRoundRepository()
+        repo.save_config(
+            {
+                "enable_aocs": True,
+                "expected_batch_size": 1,
+                "j_max": 4,
+                "eta_g": 1.0,
+                "bypass_aocs_weight_upload": False,
+            }
+        )
+        service = AOCSService(repo)
+        user_service = FakeUserService({"u1", "u2"})
+        model_info_service = FakeGlobalModelInfoService()
+
+        await service.submit_client_norm(
+            user_id="u1",
+            payload=AOCSNormRequestModel(
+                num_sample=50, update_norm=10.0, model_version="1.0.0"
+            ),
+            user_service=user_service,
+            global_model_info_service=model_info_service,
+        )
+        _, _, data2 = await service.submit_client_norm(
+            user_id="u2",
+            payload=AOCSNormRequestModel(
+                num_sample=50, update_norm=0.0, model_version="1.0.0"
+            ),
+            user_service=user_service,
+            global_model_info_service=model_info_service,
+        )
+        self.assertFalse(data2["selected"])
+        round_id = data2["round_id"]
+
+        # Default bypass=False -> unselected client u2 is rejected
+        _, _, err_blocked = service.validate_and_get_selected_participant(round_id, "u2")
+        self.assertIsNotNone(err_blocked)
+
+        # Enable bypass_aocs_weight_upload=True -> persisted & unselected client u2 is allowed
+        updated_cfg = service.update_config(
+            AOCSConfigRequestModel(bypass_aocs_weight_upload=True)
+        )
+        self.assertTrue(updated_cfg["bypass_aocs_weight_upload"])
+        self.assertTrue(service.get_config()["bypass_aocs_weight_upload"])
+
+        _, p_u2, err_allowed = service.validate_and_get_selected_participant(round_id, "u2")
+        self.assertIsNone(err_allowed)
+        self.assertEqual(p_u2["user_id"], "u2")
+
+        # Disable bypass back to False -> unselected client u2 rejected again
+        service.update_config(AOCSConfigRequestModel(bypass_aocs_weight_upload=False))
+        _, _, err_blocked_again = service.validate_and_get_selected_participant(round_id, "u2")
+        self.assertIsNotNone(err_blocked_again)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -38,6 +38,7 @@ class GlobalModelService:
             verified_sampling_prob = param.sampling_prob
             verified_client_weight = param.client_weight
             verified_update_norm = param.update_norm
+            verified_aocs_selected = True
             aocs_round_id = param.round_id
 
             if aocs_round_id and aocsService is not None:
@@ -47,9 +48,11 @@ class GlobalModelService:
                 )
                 if err_msg is not None:
                     return 403, err_msg, None
-                verified_sampling_prob = participant.get("sampling_prob")
-                verified_client_weight = participant.get("client_weight")
-                verified_update_norm = participant.get("update_norm")
+                if participant:
+                    verified_sampling_prob = participant.get("sampling_prob")
+                    verified_client_weight = participant.get("client_weight")
+                    verified_update_norm = participant.get("update_norm")
+                    verified_aocs_selected = bool(participant.get("selected", False))
 
             try:
                 model_info = await globalModelInfoService.getModelInfo()
@@ -81,6 +84,7 @@ class GlobalModelService:
                     session_payload["sampling_prob"] = verified_sampling_prob
                     session_payload["client_weight"] = verified_client_weight
                     session_payload["update_norm"] = verified_update_norm
+                    session_payload["aocs_selected"] = verified_aocs_selected
 
                 newWeight = await trainingSessionService.createTrainingSession(session_payload)
                 if newWeightEntry is None or newWeight is None : return 500, "Cannot create new weight entry.", None
@@ -161,24 +165,58 @@ class GlobalModelService:
         aocs_round_ids = {
             session.get("round_id")
             for session in pendingTrainingSessions
-            if session.get("round_id") and session.get("sampling_prob") is not None and session.get("client_weight") is not None
+            if session.get("round_id")
         }
         use_aocs_aggregation = len(aocs_round_ids) > 0
 
         if use_aocs_aggregation:
             eta_g = aocsService.get_config()["eta_g"] if aocsService is not None else 1.0
-            mapped_aocs_list = [
-                {
-                    "weights": decode_weights_2d(item["weights"], 6, 1280),
-                    "bias": decode_bias(item["bias"]),
-                    "client_weight": session_by_weight_id[item["_id"]]["client_weight"],
-                    "sampling_prob": session_by_weight_id[item["_id"]]["sampling_prob"],
-                }
-                for item in weightList
-                if item["_id"] in session_by_weight_id
-                and session_by_weight_id[item["_id"]].get("sampling_prob") is not None
-                and session_by_weight_id[item["_id"]].get("client_weight") is not None
-            ]
+            # Ambil state peserta terbaru dari dokumen round AOCS agar sinkron dengan re-selection
+            round_participants_map: dict[tuple[str, str], dict] = {}
+            if aocsService is not None:
+                for r_id in aocs_round_ids:
+                    r_doc = aocsService.repository.get_by_id(r_id)
+                    if r_doc:
+                        for p in r_doc.get("participants", []):
+                            round_participants_map[(r_id, str(p.get("user_id")))] = p
+
+            mapped_aocs_list = []
+            for item in weightList:
+                if item["_id"] not in session_by_weight_id:
+                    continue
+                sess = session_by_weight_id[item["_id"]]
+                r_id = sess.get("round_id")
+                u_id = str(sess.get("user_id", ""))
+                live_p = round_participants_map.get((r_id, u_id)) if r_id else None
+
+                is_selected = (
+                    bool(live_p.get("selected", False))
+                    if live_p is not None
+                    else bool(sess.get("aocs_selected", True))
+                )
+                c_weight = (
+                    live_p.get("client_weight")
+                    if live_p is not None and live_p.get("client_weight") is not None
+                    else sess.get("client_weight")
+                )
+                s_prob = (
+                    live_p.get("sampling_prob")
+                    if live_p is not None and live_p.get("sampling_prob") is not None
+                    else sess.get("sampling_prob")
+                )
+
+                if not is_selected or c_weight is None or s_prob is None or float(s_prob) <= 0.0:
+                    continue
+
+                mapped_aocs_list.append(
+                    {
+                        "weights": decode_weights_2d(item["weights"], 6, 1280),
+                        "bias": decode_bias(item["bias"]),
+                        "client_weight": float(c_weight),
+                        "sampling_prob": float(s_prob),
+                    }
+                )
+
             aocs_updates = globalModel.convertWeightsToAOCSUpdates(mapped_aocs_list)
             await asyncio.to_thread(globalModel.FederatedAveragingAOCS, aocs_updates, eta_g)
         else:
