@@ -476,20 +476,21 @@ export default function App() {
                     </tr>
                   ) : (
                     clients.map((c, idx) => {
-                      const id = c.username || c.client_id || c.user_id || `client-${idx + 1}`;
+                      const rowKey = c.user_id || c.client_id || c.username || `client-${idx + 1}`;
+                      const displayName = c.username || c.client_id || c.user_id || `client-${idx + 1}`;
                       const normVal = c.weighted_norm ?? c.update_norm ?? c.norm;
                       const probVal = c.sampling_prob ?? c.p_i ?? c.probability;
                       const isUploaded = Boolean(c.weight_uploaded ?? c.uploaded);
                       return (
                         <tr
-                          key={id}
+                          key={rowKey}
                           onClick={() => setSelectedClientDetail(c)}
                           className="cursor-pointer transition hover:bg-emerald-50/40"
                           title="Klik untuk melihat rincian perhitungan AOCS"
                         >
                           <td className="px-5 py-3 font-medium text-slate-900">
                             <div className="flex items-center gap-1.5">
-                              <span>{id}</span>
+                              <span>{displayName}</span>
                               <Info className="h-3.5 w-3.5 text-slate-400" />
                             </div>
                           </td>
