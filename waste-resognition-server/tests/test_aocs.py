@@ -561,6 +561,35 @@ class TestAOCSRoundLifecycle(unittest.IsolatedAsyncioTestCase):
         _, _, err_blocked_again = service.validate_and_get_selected_participant(round_id, "u2")
         self.assertIsNotNone(err_blocked_again)
 
+    async def test_bernoulli_random_draw_recorded_on_participants(self):
+        repo = InMemoryAOCSRoundRepository()
+        repo.save_config(
+            {"enable_aocs": True, "expected_batch_size": 1, "j_max": 4, "eta_g": 1.0}
+        )
+        service = AOCSService(repo)
+        user_service = FakeUserService({"u1", "u2"})
+        model_info_service = FakeGlobalModelInfoService()
+
+        for uid in ("u1", "u2"):
+            await service.submit_client_norm(
+                user_id=uid,
+                payload=AOCSNormRequestModel(
+                    num_sample=50, update_norm=2.0, model_version="1.0.0"
+                ),
+                user_service=user_service,
+                global_model_info_service=model_info_service,
+            )
+
+        status_code, _, summary = await service.trigger_sampling_for_active_round(seed=123)
+        self.assertEqual(status_code, 200)
+        for p in summary["participants"]:
+            self.assertIn("sampling_random_draw", p)
+            self.assertEqual(p["sampling_seed"], 123)
+            r = p["sampling_random_draw"]
+            prob = p["sampling_prob"]
+            self.assertTrue(0.0 <= r <= 1.0)
+            self.assertEqual(p["selected"], r < prob)
+
 
 if __name__ == "__main__":
     unittest.main()

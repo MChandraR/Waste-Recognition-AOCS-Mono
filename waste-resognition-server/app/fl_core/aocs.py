@@ -93,6 +93,33 @@ def compute_aocs_probabilities(
     return probs, u_total, calibration_history
 
 
+def sample_clients_with_draws(
+    probabilities: List[float],
+    seed: Optional[int] = None,
+) -> tuple[List[bool], List[float]]:
+    """Independent Bernoulli sampling returning both selections and random draws r in [0, 1).
+
+    For p >= 1.0, draw is recorded as 0.0 (always < p -> selected).
+    For p <= 0.0, draw is recorded as 1.0 (always >= p -> not selected).
+    For 0 < p < 1, draw is rng.random() and client is selected iff draw < p.
+    """
+    rng = random.Random(seed) if seed is not None else random
+    selected: List[bool] = []
+    draws: List[float] = []
+    for p in probabilities:
+        if p >= 1.0:
+            draws.append(0.0)
+            selected.append(True)
+        elif p <= 0.0:
+            draws.append(1.0)
+            selected.append(False)
+        else:
+            r = rng.random()
+            draws.append(r)
+            selected.append(r < p)
+    return selected, draws
+
+
 def sample_clients(
     probabilities: List[float],
     seed: Optional[int] = None,
@@ -106,15 +133,7 @@ def sample_clients(
     Returns:
         List of booleans indicating whether each client is selected.
     """
-    rng = random.Random(seed) if seed is not None else random
-    selected: List[bool] = []
-    for p in probabilities:
-        if p >= 1.0:
-            selected.append(True)
-        elif p <= 0.0:
-            selected.append(False)
-        else:
-            selected.append(rng.random() < p)
+    selected, _ = sample_clients_with_draws(probabilities=probabilities, seed=seed)
     return selected
 
 
