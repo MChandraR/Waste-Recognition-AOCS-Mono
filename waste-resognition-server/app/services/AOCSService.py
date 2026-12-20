@@ -14,6 +14,7 @@ from app.fl_core.aocs import (
     compute_aocs_probabilities as fl_compute_aocs_probabilities,
     compute_client_weights as fl_compute_client_weights,
     sample_clients as fl_sample_clients,
+    sample_clients_with_draws as fl_sample_clients_with_draws,
 )
 
 
@@ -278,12 +279,14 @@ class AOCSService:
             expected_batch_size=round_doc["expected_batch_size"],
             j_max=round_doc["j_max"],
         )
-        selections = self.sample_clients(probs, seed=seed)
+        selections, random_draws = fl_sample_clients_with_draws(probs, seed=seed)
 
         for idx, participant in enumerate(participants):
             participant["client_weight"] = float(client_weights[idx])
             participant["weighted_norm"] = float(weighted_norms[idx])
             participant["sampling_prob"] = float(probs[idx])
+            participant["sampling_random_draw"] = float(random_draws[idx])
+            participant["sampling_seed"] = seed
             participant["selected"] = bool(selections[idx])
 
         selected_count = sum(1 for s in selections if s)

@@ -36,6 +36,8 @@ export interface AOCSClientStat {
   client_weight?: number;
   probability?: number;
   sampling_prob?: number;
+  sampling_random_draw?: number;
+  sampling_seed?: number | null;
   p_i?: number;
   selected?: boolean;
   uploaded?: boolean;
