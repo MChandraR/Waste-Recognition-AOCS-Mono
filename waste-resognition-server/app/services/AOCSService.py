@@ -263,7 +263,10 @@ class AOCSService:
         return 201, "Update norm submitted successfully.", response_data
 
     def _execute_sampling_on_round(
-        self, round_doc: dict, seed: Optional[int] = None
+        self,
+        round_doc: dict,
+        seed: Optional[int] = None,
+        expected_batch_size: Optional[int] = None,
     ) -> tuple[int, str, dict]:
         participants = round_doc.get("participants", [])
         if not participants:
@@ -274,9 +277,16 @@ class AOCSService:
         client_weights = self.compute_client_weights(num_samples)
         weighted_norms = [w * norm for w, norm in zip(client_weights, raw_norms)]
 
+        # Gunakan expected_batch_size override jika disediakan, ambil dari round_doc jika tidak
+        effective_batch_size = (
+            int(expected_batch_size)
+            if expected_batch_size is not None
+            else int(round_doc.get("expected_batch_size") or 1)
+        )
+
         probs, u_total, calibration_history = self.compute_aocs_probabilities(
             weighted_norms=weighted_norms,
-            expected_batch_size=round_doc["expected_batch_size"],
+            expected_batch_size=effective_batch_size,
             j_max=round_doc["j_max"],
         )
         selections, random_draws = fl_sample_clients_with_draws(probs, seed=seed)
@@ -290,9 +300,10 @@ class AOCSService:
             participant["selected"] = bool(selections[idx])
 
         selected_count = sum(1 for s in selections if s)
-        # Edge case: S^k empty -> round completes immediately with no global model change
-        new_status = "collecting_weights" if selected_count > 0 else "completed"
-        completed_at = get_current_timestamp() if new_status == "completed" else None
+        # Edge case: S^k empty -> jangan langsung selesaikan ronde;
+        # agregasi model harus dipicu secara manual melalui GET /api/model/update
+        new_status = "collecting_weights"
+        completed_at = None
 
         update_fields = {
             "status": new_status,
@@ -306,7 +317,9 @@ class AOCSService:
         return 200, "AOCS client sampling executed successfully.", round_doc
 
     async def trigger_sampling_for_active_round(
-        self, seed: Optional[int] = None
+        self,
+        seed: Optional[int] = None,
+        expected_batch_size: Optional[int] = None,
     ) -> tuple[int, str, Optional[dict]]:
         active_round = self.repository.get_active_round()
         if not active_round:
@@ -317,7 +330,9 @@ class AOCSService:
                 f"Active round #{active_round['round_number']} is already in '{active_round['status']}' phase.",
                 self._format_round_summary_with_usernames(active_round),
             )
-        status_code, message, updated = self._execute_sampling_on_round(active_round, seed=seed)
+        status_code, message, updated = self._execute_sampling_on_round(
+            active_round, seed=seed, expected_batch_size=expected_batch_size
+        )
         return status_code, message, self._format_round_summary_with_usernames(updated)
 
     async def get_client_status(
@@ -427,11 +442,12 @@ class AOCSService:
             completed_round = self.repository.get_by_id(round_id)
             db = self.repository.mongoDBService.get_db()
 
-            # Complete all pending/active AOCS rounds (non-archived)
-            db["aocs_rounds"].update_many(
-                {"archived": {"$ne": 1}, "status": {"$ne": "completed"}},
-                {"$set": {"status": "completed", "completed_at": now_ts}},
-            )
+            # Complete hanya ronde AOCS yang relevan (non-archived) berdasarkan round_id
+            if round_id and ObjectId.is_valid(round_id):
+                db["aocs_rounds"].update_one(
+                    {"_id": ObjectId(round_id), "archived": {"$ne": 1}},
+                    {"$set": {"status": "completed", "completed_at": now_ts}},
+                )
 
             # Complete all pending training sessions (non-archived)
             db["training_sessions"].update_many(
