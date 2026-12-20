@@ -189,8 +189,14 @@ class AOCSService:
             )
 
         existing_participant = self._find_participant(active_round, user_id)
+        username = (
+            is_assigned.get("username")
+            if isinstance(is_assigned, dict) and is_assigned.get("username")
+            else (existing_participant.get("username") if existing_participant else None)
+        )
         participant_entry = {
             "user_id": user_id,
+            "username": username,
             "num_sample": payload.num_sample,
             "update_norm": float(payload.update_norm),
             "model_version": payload.model_version,
@@ -296,10 +302,10 @@ class AOCSService:
             return (
                 409,
                 f"Active round #{active_round['round_number']} is already in '{active_round['status']}' phase.",
-                self.format_round_summary(active_round),
+                self._format_round_summary_with_usernames(active_round),
             )
         status_code, message, updated = self._execute_sampling_on_round(active_round, seed=seed)
-        return status_code, message, self.format_round_summary(updated)
+        return status_code, message, self._format_round_summary_with_usernames(updated)
 
     async def get_client_status(
         self, user_id: str, user_service: UserService
@@ -447,7 +453,44 @@ class AOCSService:
         )
         if not round_doc:
             return None
-        return self.format_round_summary(round_doc)
+        return self._format_round_summary_with_usernames(round_doc)
+
+    def _enrich_participants_with_usernames(self, participants: list[dict]) -> list[dict]:
+        enriched = [dict(p) for p in participants]
+        missing_ids = [
+            ObjectId(p["user_id"])
+            for p in enriched
+            if not p.get("username") and p.get("user_id") and ObjectId.is_valid(str(p["user_id"]))
+        ]
+        if not missing_ids:
+            return enriched
+
+        mongo_service = getattr(self.repository, "mongoDBService", None)
+        if mongo_service is None:
+            return enriched
+
+        db = mongo_service.get_db()
+        users_col = db.get("users") if isinstance(db, dict) else db["users"]
+        if users_col is None or not hasattr(users_col, "find"):
+            return enriched
+
+        user_docs = users_col.find({"_id": {"$in": missing_ids}}, {"username": 1})
+        username_map = {
+            str(u["_id"]): u.get("username")
+            for u in user_docs
+            if u.get("username")
+        }
+        for p in enriched:
+            if not p.get("username") and p.get("user_id") in username_map:
+                p["username"] = username_map[p["user_id"]]
+        return enriched
+
+    def _format_round_summary_with_usernames(self, round_doc: dict) -> dict:
+        summary = self.format_round_summary(round_doc)
+        summary["participants"] = self._enrich_participants_with_usernames(
+            summary.get("participants", [])
+        )
+        return summary
 
     def reset_rounds(self, s3_service=None) -> dict:
         from datetime import datetime, timezone

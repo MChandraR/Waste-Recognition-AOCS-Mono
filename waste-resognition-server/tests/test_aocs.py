@@ -25,13 +25,23 @@ class FakeMongoCollection:
     def find_one(self, query: dict | None = None, sort=None):
         return self.docs[-1] if self.docs else None
 
+    def find(self, query: dict | None = None, projection: dict | None = None):
+        if not query:
+            return list(self.docs)
+        id_filter = query.get("_id", {})
+        if isinstance(id_filter, dict) and "$in" in id_filter:
+            allowed = {str(x) for x in id_filter["$in"]}
+            return [d for d in self.docs if str(d.get("_id")) in allowed]
+        return list(self.docs)
+
 
 class FakeMongoDBService:
-    def __init__(self, rounds: list[dict]):
+    def __init__(self, rounds: list[dict], users: list[dict] | None = None):
         self._collections = {
             "aocs_rounds": FakeMongoCollection(rounds),
             "training_sessions": FakeMongoCollection([]),
             "global_model_info": FakeMongoCollection([{"model_version": "1.0.0"}]),
+            "users": FakeMongoCollection(users if users is not None else []),
         }
 
     def get_db(self):
@@ -470,6 +480,32 @@ class TestAOCSRoundLifecycle(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(updated_false["auto_update_model"])
         self.assertFalse(service.get_config()["auto_update_model"])
         self.assertFalse(repo.get_config()["auto_update_model"])
+
+    async def test_round_summary_enriches_participant_usernames(self):
+        uid = ObjectId()
+        repo = InMemoryAOCSRoundRepository()
+        repo.mongoDBService._collections["users"].docs.append(
+            {"_id": uid, "username": "client_alpha"}
+        )
+        repo.save_config(
+            {"enable_aocs": True, "expected_batch_size": 2, "j_max": 4, "eta_g": 1.0}
+        )
+        service = AOCSService(repo)
+        user_service = FakeUserService({str(uid)})
+        model_info_service = FakeGlobalModelInfoService()
+
+        code, _, _ = await service.submit_client_norm(
+            user_id=str(uid),
+            payload=AOCSNormRequestModel(
+                num_sample=40, update_norm=1.5, model_version="1.0.0"
+            ),
+            user_service=user_service,
+            global_model_info_service=model_info_service,
+        )
+        self.assertEqual(code, 201)
+
+        summary = service.get_current_round_summary()
+        self.assertEqual(summary["participants"][0]["username"], "client_alpha")
 
 
 if __name__ == "__main__":
