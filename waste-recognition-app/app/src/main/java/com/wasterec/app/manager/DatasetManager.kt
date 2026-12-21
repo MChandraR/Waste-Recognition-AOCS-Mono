@@ -200,6 +200,8 @@ class DatasetManager (
         this.validationData = finalValidationList.toMutableList()
         this.trainingDataset = finalTrainingList.shuffled().toMutableList()
 
+        onProgress(1f)
+
         // Invoke hasil count ke callback
         onResult?.invoke(listOf(resizedCount, rotatedCount, horizontallyFlippedCount, verticallyFlippedCount, randomCropCount))
 
