@@ -4,10 +4,10 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,15 +15,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -81,48 +88,78 @@ fun HomeView(
         }
     }
 
+    val rawAccuracy = (homeViewModel?.globalModelInfoModel?.value)?.accuracy?.toFloatOrNull() ?: 0f
+    val accuracyFraction = rawAccuracy.coerceIn(0f, 1f)
+    val accuracyPercentText = "%.2f".format(Locale.ROOT, rawAccuracy * 100f) + "%"
+    val modelName = (homeViewModel?.globalModelInfoModel?.value)?.model_name?.ifBlank { "EfficientNetB0" } ?: "EfficientNetB0"
+    val modelVersion = homeViewModel?.globalModelInfoModel?.value?.model_version?.ifBlank { "1.0.0" } ?: "1.0.0"
+    val lastUpdatedText = getDateTimeFromTimestamp(
+        homeViewModel?.globalModelInfoModel?.value?.last_updated?.toLongOrNull() ?: 0L
+    )?.format(DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm")) ?: "-"
+
     Column(
         modifier = modifier
-            .fillMaxSize(),
+            .fillMaxSize()
+            .background(Color.White),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(16.dp)
-                .padding(horizontal = 20.dp)
-                .scrollable(state = rememberScrollState(), orientation =  Orientation.Vertical),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.Top,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if(homeViewModel?.isUserAlreadyLoggedIn?.value == true) {
-                Column(horizontalAlignment = Alignment.End, modifier = Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(R.drawable.outline_exit_to_app_24), "",
-                        colorFilter = ColorFilter.tint(ColorAsset.primaryBlue),
-                        modifier = Modifier.clickable {
-                            homeViewModel?.logout()
-                        }
-                    )
+            // Top Bar: WasteRec + Logout button
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "WasteRec",
+                    fontSize = Typography.titleLarge.fontSize,
+                    fontWeight = FontWeight.Bold,
+                    color = ColorAsset.darkBg75
+                )
+
+                if (homeViewModel?.isUserAlreadyLoggedIn?.value == true) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .border(1.dp, ColorAsset.grey300, RoundedCornerShape(12.dp))
+                            .clickable { homeViewModel.logout() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.outline_exit_to_app_24),
+                            contentDescription = "Logout",
+                            colorFilter = ColorFilter.tint(ColorAsset.darkBg75),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
-            Spacer(modifier = Modifier.weight(1f))
-            GifLoader(R.drawable.network)
 
-//            Text(
-//                "Waste Rec",
-//                fontSize = Typography.displaySmall.fontSize,
-//                fontFamily = Typography.titleLarge.fontFamily,
-//                fontWeight = FontWeight.Bold,
-//                color = ColorAsset.primaryBlue
-//            )
+            // Hero Illustration
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                GifLoader(R.drawable.network, modifier = Modifier.size(180.dp))
+            }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.weight(.5f))
 
+            // Section Title
             Text(
-                "Statistik Global Model",
+                text = "Statistik Global Model",
                 textAlign = TextAlign.Start,
                 fontSize = Typography.titleMedium.fontSize,
                 fontWeight = FontWeight.Bold,
@@ -132,173 +169,240 @@ fun HomeView(
                 color = ColorAsset.darkBg75
             )
 
-            Row(
+            // Global Model Card
+            Column(
                 modifier = Modifier
-                    .background(
-                        color = ColorAsset.alpha5,
-                        shape = RoundedCornerShape(10)
-                    )
                     .fillMaxWidth()
-                    .padding(10.dp),
-                horizontalArrangement = Arrangement.SpaceAround
-            ){
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
+                    .background(Color.White, RoundedCornerShape(16.dp))
+                    .border(1.dp, ColorAsset.grey300, RoundedCornerShape(16.dp))
+                    .padding(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
                 ) {
+                    Column {
+                        Text(
+                            text = "Akurasi",
+                            fontSize = Typography.bodySmall.fontSize,
+                            color = ColorAsset.grey600
+                        )
+                        Text(
+                            text = accuracyPercentText,
+                            fontSize = Typography.displaySmall.fontSize,
+                            fontWeight = FontWeight.Bold,
+                            color = ColorAsset.primaryBlue
+                        )
+                    }
 
-                    Text(
-                        "Model :",
-                    )
-                    Text(
-                        (homeViewModel?.globalModelInfoModel?.value)?.model_name ?: "EfficientNet-B0" ,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = Typography.titleSmall.fontSize,
-                        modifier = Modifier
-                            .padding(top=2.dp)
-                            .padding(bottom = 20.dp),
-                        color = ColorAsset.primaryBlue
-                    )
-                    Text(
-                        "Akurasi :",
-                    )
-                    Text(
-                        "%.2f".format(Locale.ROOT, (homeViewModel?.globalModelInfoModel?.value)?.accuracy?.toFloat()?.times(100f)) + "%",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = Typography.titleLarge.fontSize,
-                        modifier = Modifier
-                            .padding(top=2.dp),
-                        color = ColorAsset.primaryBlue
-                    )
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = "Version",
+                            fontSize = Typography.bodySmall.fontSize,
+                            color = ColorAsset.grey600
+                        )
+                        Text(
+                            text = modelVersion,
+                            fontSize = Typography.titleMedium.fontSize,
+                            fontWeight = FontWeight.Bold,
+                            color = ColorAsset.darkBg75
+                        )
+                    }
                 }
 
-                Column(
+                Spacer(modifier = Modifier.height(10.dp))
+
+                LinearProgressIndicator(
+                    progress = { accuracyFraction },
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(999.dp)),
+                    color = ColorAsset.primaryBlue,
+                    trackColor = ColorAsset.grey300
+                )
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 14.dp),
+                    thickness = 1.dp,
+                    color = ColorAsset.grey300
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        "Version :",
-                    )
-                    Text(
-                        homeViewModel?.globalModelInfoModel?.value?.model_version ?: "",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = Typography.titleSmall.fontSize,
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Model",
+                            fontSize = Typography.bodySmall.fontSize,
+                            color = ColorAsset.grey600
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = modelName,
+                            fontSize = Typography.titleSmall.fontSize,
+                            fontWeight = FontWeight.Bold,
+                            color = ColorAsset.darkBg75
+                        )
+                    }
+
+                    Box(
                         modifier = Modifier
-                            .padding(top=2.dp)
-                            .padding(bottom = 20.dp),
-                        color = ColorAsset.primaryBlue
+                            .width(1.dp)
+                            .height(32.dp)
+                            .background(ColorAsset.grey300)
                     )
-                    Text(
-                        "Terakhir Diperbarui :",
-                    )
-                    Text(
-                        "${getDateTimeFromTimestamp(homeViewModel?.globalModelInfoModel?.value?.last_updated?.toLong() ?: 0L)?.format(
-                            DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm"))}" ,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = Typography.titleSmall.fontSize,
+
+                    Column(
                         modifier = Modifier
-                                 .padding(top=2.dp),
-                        color = ColorAsset.primaryBlue
-                    )
+                            .weight(1f)
+                            .padding(start = 16.dp)
+                    ) {
+                        Text(
+                            text = "Terakhir Diperbarui",
+                            fontSize = Typography.bodySmall.fontSize,
+                            color = ColorAsset.grey600
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = lastUpdatedText,
+                            fontSize = Typography.titleSmall.fontSize,
+                            fontWeight = FontWeight.Bold,
+                            color = ColorAsset.darkBg75
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.weight(.5f))
 
+            // Start Training Button
             Button(
-                enabled = (homeViewModel?.isTrainingOpenForClient?.value ?: false) , //&& !homeViewModel.isThereRemainDataset.value,
+                enabled = (homeViewModel?.isTrainingOpenForClient?.value ?: false),
                 colors = ButtonDefaults.buttonColors(ColorAsset.primaryBlue),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 onClick = {
                     homeViewModel?.navHostController?.navigate(route = Destination.WeightLoading)
-//                    dirichletDistribution.sampleDiscrete(100).forEachIndexed {  idx, dist ->
-//                        println("Label ${homeViewModel?.datasetClassList[idx]?.className} : $dist")
-//                        homeViewModel?.datasetClassList[idx]?.minimunCount = dist
-//                        homeViewModel?.datasetClassList[idx]?.maximumCount = dist
-//                    }
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     "Start Training",
                     fontSize = Typography.titleSmall.fontSize,
-                    modifier = Modifier.padding(10.dp)
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(vertical = 8.dp)
                 )
             }
 
-            if((homeViewModel?.isTrainingOpenForClient?.value ?: false) == false){
-                Text("Anda sudah melakukan training sebelumnya, harap tunggu hingga ronde selanjutnya",
+            if ((homeViewModel?.isTrainingOpenForClient?.value ?: false) == false) {
+                Text(
+                    "Anda sudah melakukan training sebelumnya, harap tunggu hingga ronde selanjutnya",
                     textAlign = TextAlign.Center,
                     fontSize = Typography.bodySmall.fontSize,
                     color = ColorAsset.primaryYellow,
-                    modifier = Modifier.padding(vertical = 10.dp))
+                    modifier = Modifier.padding(top = 8.dp)
+                )
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // --- Kartu Status AOCS (mirip gaya Global Model Info) ---
+            // AOCS Status Card (3 columns)
             if (aocsStatus != null) {
+                val statusVal = aocsStatus.value
+                val isSelected = statusVal?.selected == true
+                val probText = "%.1f".format(Locale.ROOT, (statusVal?.sampling_prob ?: 0f) * 100f) + "%"
                 Row(
                     modifier = Modifier
-                        .background(
-                            color = ColorAsset.alpha5,
-                            shape = RoundedCornerShape(10)
-                        )
                         .fillMaxWidth()
-                        .padding(10.dp),
-                    horizontalArrangement = Arrangement.SpaceAround
+                        .background(Color.White, RoundedCornerShape(14.dp))
+                        .border(1.dp, ColorAsset.grey300, RoundedCornerShape(14.dp))
+                        .clickable {
+                            homeViewModel?.navHostController?.navigate(Destination.AOCSStatus)
+                        }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f)
-                    ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Status AOCS",
+                            fontSize = Typography.bodySmall.fontSize,
+                            color = ColorAsset.grey600
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Ronde ${statusVal?.round_number ?: 0}",
                             fontSize = Typography.titleSmall.fontSize,
                             fontWeight = FontWeight.Bold,
-                            color = ColorAsset.primaryBlue,
-                        )
-                        Text(
-                            text = "Ronde ${aocsStatus?.value?.round_number ?: 0}",
-                            fontSize = Typography.bodySmall.fontSize,
-                            color = ColorAsset.primaryBlue,
+                            color = ColorAsset.darkBg75
                         )
                     }
 
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(30.dp)
+                            .background(ColorAsset.grey300)
+                    )
+
                     Column(
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 12.dp)
                     ) {
                         Text(
                             text = "Probabilitas",
+                            fontSize = Typography.bodySmall.fontSize,
+                            color = ColorAsset.grey600
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = probText,
                             fontSize = Typography.titleSmall.fontSize,
                             fontWeight = FontWeight.Bold,
-                            color = ColorAsset.primaryBlue,
-                        )
-                        Text(
-                            text = "${(aocsStatus?.value?.sampling_prob ?: 0f) * 100f}%",
-                            fontSize = Typography.titleLarge.fontSize,
-                            fontWeight = FontWeight.Bold,
-                            color = ColorAsset.primaryBlue,
+                            color = ColorAsset.darkBg75
                         )
                     }
 
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(30.dp)
+                            .background(ColorAsset.grey300)
+                    )
+
                     Column(
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 12.dp)
                     ) {
                         Text(
                             text = "Seleksi",
-                            fontSize = Typography.titleSmall.fontSize,
-                            fontWeight = FontWeight.Bold,
-                            color = ColorAsset.primaryBlue,
-                        )
-                        Text(
-                            text = if (aocsStatus.value?.selected == true) "Terpilih" else "Tidak Terpilih",
                             fontSize = Typography.bodySmall.fontSize,
-                            fontWeight = FontWeight.Bold,
-                            color = if (aocsStatus.value?.selected == true) ColorAsset.primaryGreen else ColorAsset.primaryRed,
+                            color = ColorAsset.grey600
                         )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    color = if (isSelected) ColorAsset.primaryGreen.copy(alpha = 0.12f)
+                                    else ColorAsset.primaryRed.copy(alpha = 0.12f),
+                                    shape = RoundedCornerShape(6.dp)
+                                )
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = if (isSelected) "Terpilih" else "Tidak Terpilih",
+                                fontSize = Typography.bodySmall.fontSize,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isSelected) ColorAsset.primaryGreen else ColorAsset.primaryRed
+                            )
+                        }
                     }
                 }
+                Spacer(modifier = Modifier.weight(.5f))
+
             } else if (aocsLoading.value) {
                 Text(
                     text = "Memuat status AOCS...",
@@ -307,11 +411,7 @@ fun HomeView(
                     modifier = Modifier.padding(vertical = 10.dp)
                 )
             }
-
-            Spacer(modifier = Modifier.weight(1f))
         }
-
-
     }
 }
 
