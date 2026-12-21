@@ -199,4 +199,12 @@ export const api = {
       `/api/users?id=${encodeURIComponent(id)}`,
       { method: 'DELETE' },
     ),
+
+  removeAocsParticipant: (userId: string, roundId?: string) => {
+    const query = roundId ? `?round_id=${encodeURIComponent(roundId)}` : '';
+    return request<AOCSRoundResponse>(
+      `/api/aocs/round/participant/${encodeURIComponent(userId)}${query}`,
+      { method: 'DELETE' },
+    );
+  },
 };

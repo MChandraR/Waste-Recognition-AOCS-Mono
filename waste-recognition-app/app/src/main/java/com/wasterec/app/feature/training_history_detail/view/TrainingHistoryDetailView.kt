@@ -161,30 +161,170 @@ fun TrainingHistoryDetailView(
             
             Spacer(modifier = Modifier.weight(1f))
 
-            Row (
-//                verticalArrangement = Arrangement.Center,
-//                horizontalAlignment = Alignment.CenterHorizontally,
+            Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
-                    .padding(bottom = 10.dp)
+                    .padding(bottom = 16.dp)
                     .fillMaxWidth()
-//                    .border(2.dp, ColorAsset.shadeBlue, RoundedCornerShape(10.dp))
-            ){
-                Text("Average Loss",
-                    fontSize = Typography.titleSmall.fontSize,
-                    fontWeight = FontWeight.Bold,
-                    color = ColorAsset.primaryBlue,
+            ) {
+                // Card: Final Accuracy
+                Box(
                     modifier = Modifier
-                )
-                Text(
-                    "%.3f".format(trainingHistoryDetailViewModel?.selectedTrainingHistory?.value?.final_loss ?: 0f),
-                    fontSize = Typography.titleLarge.fontSize ,
-                    fontWeight = FontWeight.Bold,
-                    color = ColorAsset.primaryBlue,
-//                    modifier = Modifier.padding(start = 30.dp, end = 30.dp, top = 20.dp)
-                )
+                        .weight(1f)
+                        .background(
+                            color = Color.White,
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        .border(
+                            1.5.dp,
+                            ColorAsset.primaryBlue25,
+                            RoundedCornerShape(16.dp)
+                        )
+                        .padding(16.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Final Accuracy",
+                            fontSize = Typography.bodySmall.fontSize,
+                            fontWeight = FontWeight.Medium,
+                            color = ColorAsset.primaryBlue50,
+                        )
+                        Text(
+                            text = "%.2f%%".format(
+                                (trainingHistoryDetailViewModel?.selectedTrainingHistory?.value?.final_accuracy ?: 0f) * 100
+                            ),
+                            fontSize = Typography.headlineSmall.fontSize,
+                            fontWeight = FontWeight.Bold,
+                            color = ColorAsset.primaryBlue,
+                        )
+                    }
+                }
 
+                // Card: Local Accuracy
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .background(
+                            color = Color.White,
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        .border(
+                            1.5.dp,
+                            ColorAsset.primaryBlue25,
+                            RoundedCornerShape(16.dp)
+                        )
+                        .padding(16.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Local Accuracy",
+                            fontSize = Typography.bodySmall.fontSize,
+                            fontWeight = FontWeight.Medium,
+                            color = ColorAsset.primaryBlue50,
+                        )
+                        Text(
+                            text = "%.2f%%".format(
+                                (trainingHistoryDetailViewModel?.selectedTrainingHistory?.value?.local_accuracy ?: 0f) * 100
+                            ),
+                            fontSize = Typography.headlineSmall.fontSize,
+                            fontWeight = FontWeight.Bold,
+                            color = ColorAsset.primaryBlue,
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.weight(0.8f))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .padding(bottom = 16.dp)
+                    .fillMaxWidth()
+            ) {
+                // Card: Initial Loss
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .background(
+                            color = Color.White,
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        .border(
+                            1.5.dp,
+                            ColorAsset.primaryBlue25,
+                            RoundedCornerShape(16.dp)
+                        )
+                        .padding(16.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Initial Loss",
+                            fontSize = Typography.bodySmall.fontSize,
+                            fontWeight = FontWeight.Medium,
+                            color = ColorAsset.primaryBlue50,
+                        )
+                        Text(
+                            text = "%.4f".format(
+                                trainingHistoryDetailViewModel?.selectedTrainingHistory?.value?.init_loss ?: 0f
+                            ),
+                            fontSize = Typography.headlineSmall.fontSize,
+                            fontWeight = FontWeight.Bold,
+                            color = ColorAsset.primaryBlue,
+                        )
+                    }
+                }
+
+                // Card: Final Loss
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .background(
+                            color = Color.White,
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        .border(
+                            1.5.dp,
+                            ColorAsset.primaryBlue25,
+                            RoundedCornerShape(16.dp)
+                        )
+                        .padding(16.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Final Loss",
+                            fontSize = Typography.bodySmall.fontSize,
+                            fontWeight = FontWeight.Medium,
+                            color = ColorAsset.primaryBlue50,
+                        )
+                        Text(
+                            text = "%.4f".format(
+                                trainingHistoryDetailViewModel?.selectedTrainingHistory?.value?.final_loss ?: 0f
+                            ),
+                            fontSize = Typography.headlineSmall.fontSize,
+                            fontWeight = FontWeight.Bold,
+                            color = ColorAsset.primaryBlue,
+                        )
+                    }
+                }
             }
 
             if(trainingHistoryDetailViewModel != null) {

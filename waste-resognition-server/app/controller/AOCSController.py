@@ -72,7 +72,10 @@ class AOCSController:
     ):
         verify_jwt_access_token(auth, adminonly=True)
         seed = payload.seed if payload else None
-        status_code, message, data = await aocs_service.trigger_sampling_for_active_round(seed=seed)
+        expected_batch_size = payload.expected_batch_size if payload else None
+        status_code, message, data = await aocs_service.trigger_sampling_for_active_round(
+            seed=seed, expected_batch_size=expected_batch_size
+        )
         response.status_code = status_code
         return ResponseBody[AOCSRoundSummaryResponse](
             status=status_code,

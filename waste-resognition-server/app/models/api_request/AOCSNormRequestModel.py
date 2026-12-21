@@ -30,3 +30,4 @@ class AOCSConfigRequestModel(BaseModel):
 
 class AOCSSelectRequestModel(BaseModel):
     seed: Optional[int] = Field(default=None, description="Optional random seed untuk reproduktibilitas eksperimen")
+    expected_batch_size: Optional[int] = Field(default=None, ge=1, description="Override expected_batch_size untuk seleksi ini")
