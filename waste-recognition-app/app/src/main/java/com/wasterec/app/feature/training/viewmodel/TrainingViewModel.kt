@@ -79,7 +79,7 @@ class TrainingViewModel(
 
     var modelConfig = mutableStateOf(
         ModelConfiguration(
-            learningRate = 0.001f,
+            learningRate = 0.01f,
             epoch = 5,
             batchSize = 16
         )
@@ -90,8 +90,9 @@ class TrainingViewModel(
     }
 
     fun getModelAccuracy(): Int {
-        val accuracy = annotateViewModel.rightLabelCount.intValue.toFloat() / annotateViewModel.totalDataCount.intValue
-            .toFloat()
+        val total = annotateViewModel.totalDataCount.intValue
+        if (total <= 0) return 0
+        val accuracy = annotateViewModel.rightLabelCount.intValue.toFloat() / total.toFloat()
         return (accuracy * 100).toInt()
     }
 

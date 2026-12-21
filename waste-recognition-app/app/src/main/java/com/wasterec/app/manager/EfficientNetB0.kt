@@ -170,6 +170,7 @@ class EfficientNetB0(val context: Context,  modelPath : String = "backbone.ptl")
         }
 
         // 3. Hitung Rata-rata Loss dan Akurasi
+        if (dataset.isEmpty()) return Pair(0f, 0f)
         val avgLoss = totalLoss / dataset.size
         val accuracy = correctPredictions.toFloat() / dataset.size
 
@@ -225,7 +226,7 @@ class EfficientNetB0(val context: Context,  modelPath : String = "backbone.ptl")
         var weights = this.classifierWeights
         var bias = this.classifierBias
 
-        if (weights == null || bias == null) return emptyMap()
+        if (weights == null || bias == null || dataset.isEmpty()) return emptyMap()
         var totalEpoch = config.epoch
 
         val numClasses = weights.size
@@ -322,7 +323,7 @@ class EfficientNetB0(val context: Context,  modelPath : String = "backbone.ptl")
         val weights = this.classifierWeights
         val bias = this.classifierBias
 
-        if (weights == null || bias == null) return emptyMap()
+        if (weights == null || bias == null || dataset.isEmpty()) return emptyMap()
         var totalEpoch = config.epoch
 
 

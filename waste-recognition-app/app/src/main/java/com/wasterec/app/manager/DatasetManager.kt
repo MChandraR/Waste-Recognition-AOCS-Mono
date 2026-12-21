@@ -79,7 +79,9 @@ class DatasetManager (
         val labelOfLabelCount = IntArray(6)
         val allData = trainingDataset + validationData
         allData.forEach {
-            labelOfLabelCount[it.Label] = labelOfLabelCount[it.Label] + 1
+            if (it.Label in 0 until 6) {
+                labelOfLabelCount[it.Label] = labelOfLabelCount[it.Label] + 1
+            }
         }
         return labelOfLabelCount
     }
@@ -158,42 +160,48 @@ class DatasetManager (
             finalTrainingList.addAll(processedLabelTrainAsli)
 
             // Buat augmentasi khusus untuk label ini agar jumlahnya pas berkali lipat
-            for (i in 0 until augmentasiDibutuhkanLabel) {
-                val baseItem = processedLabelTrainAsli[i % processedLabelTrainAsli.size]
-                var augmentedImg = forceSoftwareBitmap(baseItem.Input)
-                val augmentedTypes = baseItem.Type.toMutableList()
+            if (processedLabelTrainAsli.isNotEmpty() && augmentasiDibutuhkanLabel > 0) {
+                for (i in 0 until augmentasiDibutuhkanLabel) {
+                    val baseItem = processedLabelTrainAsli[i % processedLabelTrainAsli.size]
+                    var augmentedImg = forceSoftwareBitmap(baseItem.Input)
+                    val augmentedTypes = baseItem.Type.toMutableList()
 
-                when (Random.nextInt(0, 4)) {
-                    0 -> {
-                        val angles = listOf(30f, 60f, 90f, 120f, 150f, 180f, 210f, 240f, 270f, 300f, 330f)
-                        augmentedImg = rotateBitmap(augmentedImg, angles.random())
-                        augmentedTypes += DataTypeModel.ROTATED
-                        rotatedCount++
+                    when (Random.nextInt(0, 4)) {
+                        0 -> {
+                            val angles = listOf(30f, 60f, 90f, 120f, 150f, 180f, 210f, 240f, 270f, 300f, 330f)
+                            augmentedImg = rotateBitmap(augmentedImg, angles.random())
+                            augmentedTypes += DataTypeModel.ROTATED
+                            rotatedCount++
+                        }
+                        1 -> {
+                            augmentedImg = flipHorizontal(augmentedImg)
+                            augmentedTypes += DataTypeModel.FLIPPED_HORIZONTALLY
+                            horizontallyFlippedCount++
+                        }
+                        2 -> {
+                            augmentedImg = flipVertical(augmentedImg)
+                            augmentedTypes += DataTypeModel.FLIPPED_VERTICALLY
+                            verticallyFlippedCount++
+                        }
+                        3 -> {
+                            augmentedImg = applyRandomCrop(augmentedImg)
+                            augmentedTypes += DataTypeModel.RANDOM_CROP
+                            randomCropCount++
+                        }
                     }
-                    1 -> {
-                        augmentedImg = flipHorizontal(augmentedImg)
-                        augmentedTypes += DataTypeModel.FLIPPED_HORIZONTALLY
-                        horizontallyFlippedCount++
-                    }
-                    2 -> {
-                        augmentedImg = flipVertical(augmentedImg)
-                        augmentedTypes += DataTypeModel.FLIPPED_VERTICALLY
-                        verticallyFlippedCount++
-                    }
-                    3 -> {
-                        augmentedImg = applyRandomCrop(augmentedImg)
-                        augmentedTypes += DataTypeModel.RANDOM_CROP
-                        randomCropCount++
-                    }
-                }
 
-                finalTrainingList.add(TrainingModel(augmentedImg, label, augmentedTypes.toTypedArray()))
+                    finalTrainingList.add(TrainingModel(augmentedImg, label, augmentedTypes.toTypedArray()))
 
-                totalAugmentasiDibuat++
-                if (totalAugmentasiDibutuhkanGlobal > 0) {
-                    onProgress(totalAugmentasiDibuat.toFloat() / totalAugmentasiDibutuhkanGlobal)
+                    totalAugmentasiDibuat++
+                    if (totalAugmentasiDibutuhkanGlobal > 0) {
+                        onProgress(totalAugmentasiDibuat.toFloat() / totalAugmentasiDibutuhkanGlobal)
+                    }
                 }
             }
+        }
+
+        if (totalAugmentasiDibutuhkanGlobal <= 0) {
+            onProgress(1f)
         }
 
         // 2. Simpan hasil akhir ke variabel global
