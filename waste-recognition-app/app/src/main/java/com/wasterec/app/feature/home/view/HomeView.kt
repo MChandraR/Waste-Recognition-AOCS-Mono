@@ -152,7 +152,9 @@ fun HomeView(
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
-                GifLoader(R.drawable.network, modifier = Modifier.size(180.dp))
+//                GifLoader(R.drawable.network, modifier = Modifier.size(180.dp))
+                Image(painter = painterResource(R.drawable.app_logo), contentDescription = "App icon",  modifier = Modifier.size(180.dp))
+
             }
 
             Spacer(modifier = Modifier.weight(.5f))
