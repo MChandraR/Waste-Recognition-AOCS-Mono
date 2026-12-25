@@ -1,0 +1,46 @@
+name: Deploy to Ubuntu VPS
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy via SSH (appleboy/ssh-action)
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          GH_PAT: ${{ secrets.GH_PAT }}
+          REPO_SLUG: ${{ github.repository }}
+          VPS_PROJECT_DIR: ${{ secrets.VPS_PROJECT_DIR }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          envs: GH_PAT,REPO_SLUG,VPS_PROJECT_DIR
+          script: |
+            set -e
+            REMOTE_URL="https://x-access-token:${GH_PAT}@github.com/${REPO_SLUG}.git"
+
+            mkdir -p "${VPS_PROJECT_DIR}"
+            cd "${VPS_PROJECT_DIR}"
+
+            if [ ! -d ".git" ]; then
+              git init
+              git remote add origin "${REMOTE_URL}"
+            else
+              git remote set-url origin "${REMOTE_URL}"
+            fi
+
+            git fetch origin main
+            git reset --hard HEAD
+            git clean -fd
+            git checkout -B main origin/main
+            git pull origin main
+
+            docker compose -f docker-compose.prod.yml up -d --build
+            docker image prune -f
