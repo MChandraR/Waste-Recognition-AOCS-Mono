@@ -16,3 +16,7 @@ COPY ./app ${LAMBDA_TASK_ROOT}/app
 # Set perintah utama ke handler Mangum
 # Format: [nama_file].[nama_variable_handler]
 CMD [ "app.main.handler" ]
+
+# Command to push to aws
+# aws ecr get-login-password --region ap-southeast-1 | docker login --username AWS --password-stdin <account-id>.dkr.ecr.<region>.amazonaws.com
+# docker buildx build --platform linux/amd64 -t <account-id>.dkr.ecr.<region>.amazonaws.com/waste-rec-aocs-repository:latest --provenance=false  --push .

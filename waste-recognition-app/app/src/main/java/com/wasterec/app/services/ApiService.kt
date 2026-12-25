@@ -8,7 +8,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 
 open class ApiService(
 //    val baseUrl : String = "https://tsb2hcg2t2e4mwz3conksbihui0xgdlq.lambda-url.ap-southeast-1.on.aws//api/",
-    val baseUrl : String = "http://192.168.110.137:8001/api/",
+    val baseUrl : String = "http://43.156.70.120:3001/api/",
     var retrofit: Retrofit? = null,
     val authToken : String? = null,
 ){
