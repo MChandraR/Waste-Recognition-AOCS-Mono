@@ -270,11 +270,12 @@ class MainActivity : ComponentActivity() {
 
 
             handler.postDelayed({
-                navController.navigate(Destination.Home) {
-                    popUpTo(navController.graph.startDestinationId) {
-                        inclusive = true
+                if (!isFinishing && !isDestroyed) {
+                    navController.navigate(Destination.Home) {
+                        popUpTo(navController.graph.startDestinationId) {
+                            inclusive = true
+                        }
                     }
-                    launchSingleTop = true
                 }
             }, 3000)
         }
