@@ -16,11 +16,15 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   });
 
   if (!res.ok) {
+    if (res.status === 401) {
+      localStorage.removeItem('aocs_token');
+      window.dispatchEvent(new CustomEvent('aocs:session-expired'));
+    }
     const text = await res.text().catch(() => '');
     throw new Error(text || `HTTP ${res.status}`);
   }
   const json = await res.json();
-  return (json && typeof json === 'object' && 'data' in json && json.data !== undefined
+  return (json && typeof json === 'object' && 'data' in json && json.data !== undefined && json.data !== null
     ? json.data
     : json) as T;
 }

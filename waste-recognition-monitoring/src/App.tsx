@@ -106,6 +106,19 @@ export default function App() {
     fetchAll();
   }, [fetchAll]);
 
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      localStorage.removeItem('aocs_token');
+      setHasToken(false);
+      setShowAuth(true);
+      setError('Session expired. Please sign in again.');
+    };
+    window.addEventListener('aocs:session-expired', handleSessionExpired);
+    return () => {
+      window.removeEventListener('aocs:session-expired', handleSessionExpired);
+    };
+  }, []);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setActionLoading('login');
@@ -172,11 +185,11 @@ export default function App() {
     try {
       const res = await api.evaluateModel();
       const acc =
-        typeof res.accuracy === 'number'
+        typeof res?.accuracy === 'number'
           ? `Accuracy: ${(res.accuracy * 100).toFixed(2)}%`
           : '';
       const loss =
-        typeof res.loss === 'number' ? `Loss: ${res.loss.toFixed(4)}` : '';
+        typeof res?.loss === 'number' ? `Loss: ${res.loss.toFixed(4)}` : '';
       const summary = [acc, loss].filter(Boolean).join(' · ');
       setNotice(
         summary
