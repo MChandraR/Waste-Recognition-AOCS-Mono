@@ -66,6 +66,9 @@ export default function App() {
   );
   const [activeTab, setActiveTab] = useState<'monitoring' | 'users' | 'logs'>('monitoring');
   const [trackedJob, setTrackedJob] = useState<BackgroundJobInfo | null>(null);
+  const [activeLabelInfo, setActiveLabelInfo] = useState<string | null>(null);
+
+  const WASTE_CLASS_LABELS = ['Plastik', 'Kertas', 'Kaca', 'Logam', 'Kardus', 'Lainnya'];
   const [selectedClientDetail, setSelectedClientDetail] =
     useState<AOCSClientStat | null>(null);
   const [removingParticipantId, setRemovingParticipantId] = useState<string | null>(null);
@@ -805,6 +808,8 @@ export default function App() {
                   </div>
                 </div>
 
+                {false && (
+                  <>
                 <label className="flex items-center gap-2 text-xs text-slate-700">
                   <input
                     type="checkbox"
@@ -851,6 +856,8 @@ export default function App() {
                     </span>
                   </span>
                 </label>
+                  </>
+                )}
 
                 <button
                   type="submit"
@@ -1126,7 +1133,26 @@ export default function App() {
                         {activeEval.accuracy.map((accVal, idx) => (
                           <tr key={idx} className="hover:bg-slate-50/60">
                             <td className="px-3 py-2 font-sans font-medium text-slate-700">
-                              Class {idx}
+                              <div className="relative inline-flex items-center gap-1.5">
+                                <span>Class {idx}</span>
+                                <button
+                                  type="button"
+                                  title={WASTE_CLASS_LABELS[idx] ?? `Class ${idx}`}
+                                  onClick={() =>
+                                    setActiveLabelInfo(
+                                      activeLabelInfo === `pc-${idx}` ? null : `pc-${idx}`
+                                    )
+                                  }
+                                  className="text-slate-400 hover:text-slate-700"
+                                >
+                                  <Info className="h-3.5 w-3.5" />
+                                </button>
+                                {activeLabelInfo === `pc-${idx}` && (
+                                  <span className="absolute left-full top-1/2 z-20 ml-1.5 -translate-y-1/2 whitespace-nowrap rounded bg-slate-800 px-2 py-0.5 text-[11px] font-normal text-white shadow-sm">
+                                    {WASTE_CLASS_LABELS[idx] ?? `Class ${idx}`}
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             <td className="px-3 py-2">
                               <div className="flex items-center gap-2">
@@ -1165,7 +1191,26 @@ export default function App() {
                           <th className="p-1 text-slate-400">A \ P</th>
                           {activeEval.confusion_matrix[0]?.map((_, cIdx) => (
                             <th key={cIdx} className="p-1 font-sans text-slate-500">
-                              C{cIdx}
+                              <div className="relative inline-flex items-center justify-center gap-0.5">
+                                <span>C{cIdx}</span>
+                                <button
+                                  type="button"
+                                  title={WASTE_CLASS_LABELS[cIdx] ?? `Class ${cIdx}`}
+                                  onClick={() =>
+                                    setActiveLabelInfo(
+                                      activeLabelInfo === `cm-col-${cIdx}` ? null : `cm-col-${cIdx}`
+                                    )
+                                  }
+                                  className="text-slate-400 hover:text-slate-700"
+                                >
+                                  <Info className="h-3 w-3" />
+                                </button>
+                                {activeLabelInfo === `cm-col-${cIdx}` && (
+                                  <span className="absolute bottom-full left-1/2 z-20 mb-1 -translate-x-1/2 whitespace-nowrap rounded bg-slate-800 px-2 py-0.5 text-[11px] font-normal text-white shadow-sm">
+                                    {WASTE_CLASS_LABELS[cIdx] ?? `Class ${cIdx}`}
+                                  </span>
+                                )}
+                              </div>
                             </th>
                           ))}
                         </tr>
@@ -1174,7 +1219,26 @@ export default function App() {
                         {activeEval.confusion_matrix.map((row, rIdx) => (
                           <tr key={rIdx}>
                             <td className="p-1 font-sans font-medium text-slate-500">
-                              C{rIdx}
+                              <div className="relative inline-flex items-center justify-center gap-0.5">
+                                <span>C{rIdx}</span>
+                                <button
+                                  type="button"
+                                  title={WASTE_CLASS_LABELS[rIdx] ?? `Class ${rIdx}`}
+                                  onClick={() =>
+                                    setActiveLabelInfo(
+                                      activeLabelInfo === `cm-row-${rIdx}` ? null : `cm-row-${rIdx}`
+                                    )
+                                  }
+                                  className="text-slate-400 hover:text-slate-700"
+                                >
+                                  <Info className="h-3 w-3" />
+                                </button>
+                                {activeLabelInfo === `cm-row-${rIdx}` && (
+                                  <span className="absolute left-full top-1/2 z-20 ml-1 -translate-y-1/2 whitespace-nowrap rounded bg-slate-800 px-2 py-0.5 text-[11px] font-normal text-white shadow-sm">
+                                    {WASTE_CLASS_LABELS[rIdx] ?? `Class ${rIdx}`}
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             {row.map((cell, cIdx) => {
                               const intensity = cell / maxCm;
