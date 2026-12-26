@@ -22,6 +22,13 @@ from app.services.UserService import UserService
 security = HTTPBearer(auto_error=False)
 
 
+from pydantic import BaseModel
+
+
+class AOCSRoundNameRequest(BaseModel):
+    round_name: str
+
+
 def AOCSRoute(router):
     @router.post("/api/aocs/norm")
     async def submit_aocs_norm(
@@ -114,6 +121,52 @@ def AOCSRoute(router):
             user_id=user_id,
             aocs_service=aocs_service,
             round_id=round_id,
+            auth=auth,
+        )
+
+    @router.get("/api/aocs/rounds")
+    async def list_aocs_rounds(
+        response: Response,
+        search: Optional[str] = None,
+        limit: int = 50,
+        aocs_service: AOCSService = Depends(getAOCSService),
+        auth: HTTPAuthorizationCredentials = Depends(security),
+    ):
+        return await AOCSController.list_rounds(
+            response=response,
+            aocs_service=aocs_service,
+            search=search,
+            limit=limit,
+            auth=auth,
+        )
+
+    @router.get("/api/aocs/round/{round_id}/details")
+    async def get_aocs_round_details(
+        round_id: str,
+        response: Response,
+        aocs_service: AOCSService = Depends(getAOCSService),
+        auth: HTTPAuthorizationCredentials = Depends(security),
+    ):
+        return await AOCSController.get_round_details(
+            response=response,
+            round_id=round_id,
+            aocs_service=aocs_service,
+            auth=auth,
+        )
+
+    @router.put("/api/aocs/round/{round_id}/name")
+    async def rename_aocs_round(
+        round_id: str,
+        payload: AOCSRoundNameRequest,
+        response: Response,
+        aocs_service: AOCSService = Depends(getAOCSService),
+        auth: HTTPAuthorizationCredentials = Depends(security),
+    ):
+        return await AOCSController.rename_round(
+            response=response,
+            round_id=round_id,
+            round_name=payload.round_name,
+            aocs_service=aocs_service,
             auth=auth,
         )
 

@@ -149,10 +149,16 @@ class GlobalModelController:
                 raise RuntimeError("Gagal melakukan evaluasi model di server.")
             update_progress(75, "Saving evaluation metrics & confusion matrix...")
             globalModelnfo = await globalModelInfoService.getModelInfo()
+            latest_agg_round = modelEvaluationService.modelEvaluationRepository.database.database["aocs_rounds"].find_one(
+                {"status": "completed"},
+                sort=[("completed_at", -1), ("updated_at", -1), ("created_at", -1)],
+            )
+            aocs_round_id = str(latest_agg_round["_id"]) if latest_agg_round else None
             await modelEvaluationService.createModelEvaluation(
                 evaluationResult["loss"],
                 evaluationResult["confusion_matrix"],
                 globalModelInfoService=globalModelInfoService,
+                aocs_round_id=aocs_round_id,
             )
             await globalModelInfoService.updateModelInfo(GlobalModelInfoModel(
                 id="",
