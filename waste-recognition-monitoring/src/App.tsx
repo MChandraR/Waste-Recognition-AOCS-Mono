@@ -21,6 +21,9 @@ import {
   type AOCSClientStat,
   type AOCSConfig,
   type AOCSRoundResponse,
+  type BackgroundJobInfo,
+  fetchActiveJobs,
+  fetchJobStatus,
   type GlobalModelInfo,
   type ModelEvaluationItem,
 } from './services/api';
@@ -62,6 +65,7 @@ export default function App() {
     Boolean(localStorage.getItem('aocs_token')),
   );
   const [activeTab, setActiveTab] = useState<'monitoring' | 'users' | 'logs'>('monitoring');
+  const [trackedJob, setTrackedJob] = useState<BackgroundJobInfo | null>(null);
   const [selectedClientDetail, setSelectedClientDetail] =
     useState<AOCSClientStat | null>(null);
   const [removingParticipantId, setRemovingParticipantId] = useState<string | null>(null);
@@ -169,9 +173,24 @@ export default function App() {
     setError(null);
     setNotice(null);
     try {
-      await api.triggerAggregation();
-      setNotice('Global model aggregation & weight update triggered.');
-      await fetchAll();
+      const res = (await api.triggerAggregation()) as unknown as BackgroundJobInfo;
+      if (res?.job_id) {
+        setTrackedJob({
+          job_id: res.job_id,
+          job_type: 'AGGREGATION',
+          status: 'running',
+          progress_percent: 0,
+          current_step: res.already_running ? 'Resuming active aggregation job...' : 'Aggregation started...',
+        });
+        setNotice(
+          res.already_running
+            ? `Aggregation already running (Job ID: ${res.job_id})`
+            : `Aggregation started (Job ID: ${res.job_id})`
+        );
+      } else {
+        setNotice('Global model aggregation & weight update triggered.');
+        await fetchAll();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to trigger aggregation');
     } finally {
@@ -184,26 +203,60 @@ export default function App() {
     setError(null);
     setNotice(null);
     try {
-      const res = await api.evaluateModel();
-      const acc =
-        typeof res?.accuracy === 'number'
-          ? `Accuracy: ${(res.accuracy * 100).toFixed(2)}%`
-          : '';
-      const loss =
-        typeof res?.loss === 'number' ? `Loss: ${res.loss.toFixed(4)}` : '';
-      const summary = [acc, loss].filter(Boolean).join(' · ');
-      setNotice(
-        summary
-          ? `Model evaluation completed (${summary}).`
-          : 'Model evaluation completed on server.',
-      );
-      await fetchAll();
+      const res = (await api.evaluateModel()) as unknown as BackgroundJobInfo;
+      if (res?.job_id) {
+        setTrackedJob({
+          job_id: res.job_id,
+          job_type: 'EVALUATION',
+          status: 'running',
+          progress_percent: 0,
+          current_step: res.already_running ? 'Resuming active evaluation job...' : 'Evaluation started...',
+        });
+        setNotice(
+          res.already_running
+            ? `Evaluation already running (Job ID: ${res.job_id})`
+            : `Evaluation started (Job ID: ${res.job_id})`
+        );
+      } else {
+        setNotice('Model evaluation completed on server.');
+        await fetchAll();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to evaluate model');
     } finally {
       setActionLoading(null);
     }
   };
+
+  useEffect(() => {
+    if (!hasToken) return;
+    fetchActiveJobs()
+      .then((jobs) => {
+        if (Array.isArray(jobs) && jobs.length > 0) {
+          setTrackedJob(jobs[0]);
+        }
+      })
+      .catch(() => {});
+  }, [hasToken]);
+
+  useEffect(() => {
+    if (!trackedJob || trackedJob.status !== 'running') return;
+    const timer = window.setInterval(async () => {
+      try {
+        const latest = await fetchJobStatus(trackedJob.job_id);
+        setTrackedJob(latest);
+        if (latest.status === 'completed') {
+          setNotice(`${latest.job_type} job (${latest.job_id}) completed.`);
+          await fetchAll();
+        } else if (latest.status === 'failed') {
+          setError(`${latest.job_type} job failed: ${latest.error || 'Unknown error'}`);
+        }
+      } catch {
+        // ignore transient polling errors
+      }
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [trackedJob?.job_id, trackedJob?.status, fetchAll]);
 
   const handleResetRound = async () => {
     if (
@@ -433,6 +486,27 @@ export default function App() {
         ) : (
           <>
         {/* Alerts */}
+        {trackedJob && trackedJob.status === 'running' && (
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-medium">
+                {trackedJob.job_type} Job Running ({trackedJob.progress_percent ?? 0}%)
+                {trackedJob.current_step ? ` — ${trackedJob.current_step}` : ''}
+              </div>
+              <div className="text-xs text-indigo-700">
+                {typeof trackedJob.estimated_remaining_seconds === 'number'
+                  ? `Est. remaining: ~${Math.ceil(trackedJob.estimated_remaining_seconds)}s`
+                  : 'Estimating time...'}
+              </div>
+            </div>
+            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-indigo-200">
+              <div
+                className="h-full bg-indigo-600 transition-all duration-300"
+                style={{ width: `${Math.min(100, Math.max(0, trackedJob.progress_percent ?? 0))}%` }}
+              />
+            </div>
+          </div>
+        )}
         {error && (
           <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
             {error}
