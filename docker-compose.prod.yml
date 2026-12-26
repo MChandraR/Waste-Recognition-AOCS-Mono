@@ -37,6 +37,8 @@ services:
       AOCS_ETA_G: ${AOCS_ETA_G:-1.0}
       AUTO_UPDATE_MODEL: ${AUTO_UPDATE_MODEL:-false}
       PYTHONPATH: /app
+    volumes:
+      - ./waste-resognition-server/dataset:/app/dataset
     shm_size: "4gb"
 
   monitoring:
