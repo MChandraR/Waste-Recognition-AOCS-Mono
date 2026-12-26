@@ -24,11 +24,13 @@ import {
   type BackgroundJobInfo,
   fetchActiveJobs,
   fetchJobStatus,
+  updateAocsRoundName,
   type GlobalModelInfo,
   type ModelEvaluationItem,
 } from './services/api';
 import UserManagement from './components/UserManagement';
 import MobileLogs from './components/MobileLogs';
+import AOCSHistory from './components/AOCSHistory';
 
 function extractClients(roundData: AOCSRoundResponse | null): AOCSClientStat[] {
   if (!roundData) return [];
@@ -64,9 +66,11 @@ export default function App() {
   const [hasToken, setHasToken] = useState<boolean>(
     Boolean(localStorage.getItem('aocs_token')),
   );
-  const [activeTab, setActiveTab] = useState<'monitoring' | 'users' | 'logs'>('monitoring');
+  const [activeTab, setActiveTab] = useState<'monitoring' | 'users' | 'logs' | 'history'>('monitoring');
   const [trackedJob, setTrackedJob] = useState<BackgroundJobInfo | null>(null);
   const [activeLabelInfo, setActiveLabelInfo] = useState<string | null>(null);
+  const [currentRoundNameInput, setCurrentRoundNameInput] = useState('');
+  const [renamingCurrentRound, setRenamingCurrentRound] = useState(false);
 
   const WASTE_CLASS_LABELS = ['Plastik', 'Kertas', 'Kaca', 'Logam', 'Kardus', 'Lainnya'];
   const [selectedClientDetail, setSelectedClientDetail] =
@@ -404,6 +408,18 @@ export default function App() {
               <Activity className="h-3.5 w-3.5" />
               Error Logs
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('history')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition ${
+                activeTab === 'history'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              AOCS History
+            </button>
           </nav>
 
           <div className="flex items-center gap-2">
@@ -486,6 +502,8 @@ export default function App() {
           <UserManagement hasToken={hasToken} />
         ) : activeTab === 'logs' ? (
           <MobileLogs />
+        ) : activeTab === 'history' ? (
+          <AOCSHistory />
         ) : (
           <>
         {/* Alerts */}
@@ -695,6 +713,48 @@ export default function App() {
               <p className="mt-1 text-xs text-slate-500">
                 Trigger AOCS client sampling or aggregate weights from selected clients.
               </p>
+
+              {(roundData?._id || roundData?.round_id) && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const rid = String(roundData?._id || roundData?.round_id || '');
+                    const trimmed = currentRoundNameInput.trim();
+                    if (!rid || !trimmed) return;
+                    setRenamingCurrentRound(true);
+                    setError(null);
+                    try {
+                      await updateAocsRoundName(rid, trimmed);
+                      setNotice(`Round renamed to "${trimmed}".`);
+                      await fetchAll();
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : 'Failed to rename round');
+                    } finally {
+                      setRenamingCurrentRound(false);
+                    }
+                  }}
+                  className="mt-3 flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={currentRoundNameInput}
+                    onChange={(e) => setCurrentRoundNameInput(e.target.value)}
+                    placeholder={
+                      typeof roundData?.round_name === 'string' && roundData.round_name.trim()
+                        ? roundData.round_name
+                        : 'Nama ronde AOCS saat ini...'
+                    }
+                    className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 focus:border-emerald-500 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={renamingCurrentRound || !currentRoundNameInput.trim()}
+                    className="shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    {renamingCurrentRound ? 'Saving...' : 'Rename'}
+                  </button>
+                </form>
+              )}
 
               <div className="mt-4 space-y-2.5">
                 <button
