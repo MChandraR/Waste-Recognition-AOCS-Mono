@@ -25,6 +25,7 @@ import {
   type ModelEvaluationItem,
 } from './services/api';
 import UserManagement from './components/UserManagement';
+import MobileLogs from './components/MobileLogs';
 
 function extractClients(roundData: AOCSRoundResponse | null): AOCSClientStat[] {
   if (!roundData) return [];
@@ -60,7 +61,7 @@ export default function App() {
   const [hasToken, setHasToken] = useState<boolean>(
     Boolean(localStorage.getItem('aocs_token')),
   );
-  const [activeTab, setActiveTab] = useState<'monitoring' | 'users'>('monitoring');
+  const [activeTab, setActiveTab] = useState<'monitoring' | 'users' | 'logs'>('monitoring');
   const [selectedClientDetail, setSelectedClientDetail] =
     useState<AOCSClientStat | null>(null);
   const [removingParticipantId, setRemovingParticipantId] = useState<string | null>(null);
@@ -335,6 +336,18 @@ export default function App() {
               <Users className="h-3.5 w-3.5" />
               User Management
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('logs')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition ${
+                activeTab === 'logs'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Activity className="h-3.5 w-3.5" />
+              Error Logs
+            </button>
           </nav>
 
           <div className="flex items-center gap-2">
@@ -415,6 +428,8 @@ export default function App() {
 
         {activeTab === 'users' ? (
           <UserManagement hasToken={hasToken} />
+        ) : activeTab === 'logs' ? (
+          <MobileLogs />
         ) : (
           <>
         {/* Alerts */}
