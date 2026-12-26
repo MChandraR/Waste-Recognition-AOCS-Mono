@@ -9,6 +9,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Salin semua folder app ke direktori kerja Lambda (${LAMBDA_TASK_ROOT})
 COPY ./app ${LAMBDA_TASK_ROOT}/app
+COPY ./app ${LAMBDA_TASK_ROOT}/dataset
 
 # Jika kamu butuh file .env (opsional, disarankan via AWS Lambda Env Vars)
 # COPY .env ${LAMBDA_TASK_ROOT}
