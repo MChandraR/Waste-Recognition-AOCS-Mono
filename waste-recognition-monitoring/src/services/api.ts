@@ -29,6 +29,27 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     : json) as T;
 }
 
+export interface BackgroundJobInfo {
+  job_id: string;
+  job_type: 'AGGREGATION' | 'EVALUATION';
+  status: 'running' | 'completed' | 'failed';
+  progress_percent?: number;
+  current_step?: string;
+  estimated_remaining_seconds?: number | null;
+  already_running?: boolean;
+  message?: string;
+  result?: Record<string, unknown> | null;
+  error?: string | null;
+}
+
+export async function fetchJobStatus(jobId: string): Promise<BackgroundJobInfo> {
+  return request<BackgroundJobInfo>(`/api/jobs/${jobId}`);
+}
+
+export async function fetchActiveJobs(): Promise<BackgroundJobInfo[]> {
+  return request<BackgroundJobInfo[]>('/api/jobs/active');
+}
+
 export interface MobileLogItem {
   _id: string;
   log_type: 'CRASH' | 'ERROR';
