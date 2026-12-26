@@ -810,10 +810,29 @@ export default function App() {
 
             const avg = (arr: number[]) =>
               arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
-            const meanAcc = avg(activeEval.accuracy);
-            const meanF1 = avg(activeEval.f1_score);
-            const meanPrec = avg(activeEval.precision);
-            const meanRec = avg(activeEval.recall);
+            const computeOverallAccuracy = (cm?: number[][], fallback?: number[]) => {
+              if (!Array.isArray(cm) || cm.length === 0) {
+                return fallback ? avg(fallback) : 0;
+              }
+              let correct = 0;
+              let total = 0;
+              for (let i = 0; i < cm.length; i++) {
+                const row = cm[i] || [];
+                for (let j = 0; j < row.length; j++) {
+                  const val = Number(row[j]) || 0;
+                  total += val;
+                  if (i === j) correct += val;
+                }
+              }
+              return total > 0 ? correct / total : fallback ? avg(fallback) : 0;
+            };
+            const overallAcc = computeOverallAccuracy(
+              activeEval.confusion_matrix,
+              activeEval.accuracy,
+            );
+            const macroF1 = avg(activeEval.f1_score);
+            const macroPrec = avg(activeEval.precision);
+            const macroRec = avg(activeEval.recall);
 
             const maxCm = Math.max(
               1,
@@ -826,7 +845,7 @@ export default function App() {
                 {evalList.length > 0 && (() => {
                   const points = evalList.map((item, idx) => ({
                     label: `v${item.model_version} #${idx + 1}`,
-                    acc: avg(item.accuracy) * 100,
+                    acc: computeOverallAccuracy(item.confusion_matrix, item.accuracy) * 100,
                     f1: avg(item.f1_score) * 100,
                   }));
                   const w = 640;
@@ -858,11 +877,11 @@ export default function App() {
                         <div className="flex items-center gap-4 text-xs text-slate-600">
                           <span className="flex items-center gap-1.5">
                             <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                            Mean Accuracy
+                            Overall Accuracy
                           </span>
                           <span className="flex items-center gap-1.5">
                             <span className="h-2 w-2 rounded-full bg-blue-500" />
-                            Mean F1-Score
+                            Macro F1-Score
                           </span>
                         </div>
                       </div>
@@ -968,21 +987,21 @@ export default function App() {
                     </p>
                   </div>
                   <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-3">
-                    <span className="text-xs text-slate-500">Mean Accuracy</span>
+                    <span className="text-xs text-slate-500">Overall Accuracy</span>
                     <p className="mt-1 font-mono text-base font-semibold text-emerald-700">
-                      {(meanAcc * 100).toFixed(2)}%
+                      {(overallAcc * 100).toFixed(2)}%
                     </p>
                   </div>
                   <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-3">
-                    <span className="text-xs text-slate-500">Mean Precision / Recall</span>
+                    <span className="text-xs text-slate-500">Macro Precision / Recall</span>
                     <p className="mt-1 font-mono text-sm font-semibold">
-                      {(meanPrec * 100).toFixed(1)}% / {(meanRec * 100).toFixed(1)}%
+                      {(macroPrec * 100).toFixed(1)}% / {(macroRec * 100).toFixed(1)}%
                     </p>
                   </div>
                   <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-3">
-                    <span className="text-xs text-slate-500">Mean F1-Score</span>
+                    <span className="text-xs text-slate-500">Macro F1-Score</span>
                     <p className="mt-1 font-mono text-base font-semibold text-blue-700">
-                      {(meanF1 * 100).toFixed(2)}%
+                      {(macroF1 * 100).toFixed(2)}%
                     </p>
                   </div>
                 </div>
