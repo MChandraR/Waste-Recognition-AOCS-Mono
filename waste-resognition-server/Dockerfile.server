@@ -16,6 +16,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -r requirements_cpu.txt
 
 COPY ./app ./app
+COPY ./dataset ./app
 COPY model_fixed_production.pth ./model_fixed_production.pth
 
 EXPOSE 8000
