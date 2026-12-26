@@ -22,6 +22,7 @@ from app.services.ModelEvaluationService import ModelEvaluationService
 from app.services.UserService import UserService
 from app.services.ClassifierParamService import ClassifierParamService
 from app.services.AOCSService import AOCSService
+from app.services.BackgroundJobService import job_manager
 from app.models.RawWeightModel import RawWeightModel
 from fastapi.concurrency import run_in_threadpool
 
@@ -115,32 +116,65 @@ class GlobalModelController:
     @staticmethod
     async def updateGlobalModel(response : Response, globalModelService : GlobalModelService, trainingSessionService : TrainingSessionService, globalModelInfoService :GlobalModelInfoService,  globalModel : getGlobalModel, auth : HTTPAuthorizationCredentials, aocsService : AOCSService = None):
         verify_jwt_access_token(auth, adminonly=True)
-        status_code, message = await globalModelService.updateGlobalModel(trainingSessionService,globalModelInfoService, globalModel, aocsService=aocsService)
-        response.status_code = status_code
+
+        async def _run_aggregation(update_progress):
+            update_progress(15, "Collecting client weights & preparing AOCS aggregation...")
+            status_code, message = await globalModelService.updateGlobalModel(
+                trainingSessionService,
+                globalModelInfoService,
+                globalModel,
+                aocsService=aocsService,
+            )
+            update_progress(95, "Finalizing global model update...")
+            if status_code >= 400:
+                raise RuntimeError(message)
+            return {"status_code": status_code, "message": message}
+
+        job_info = job_manager.start_job("AGGREGATION", _run_aggregation)
+        response.status_code = status.HTTP_202_ACCEPTED
         return ResponseBody(
             status=response.status_code,
-            message=message
+            message=job_info["message"],
+            data=job_info,
         )
     
     @staticmethod
     async def evaluateModel(response : Response, globalModel: GlobalModel, globalModelInfoService : GlobalModelInfoService, modelEvaluationService:ModelEvaluationService, auth : HTTPAuthorizationCredentials):
         verify_jwt_access_token(auth, adminonly=True)
-        evaluationResult = await run_in_threadpool(globalModel.evaluateModel)
-        globalModelnfo = await globalModelInfoService.getModelInfo()
-        await modelEvaluationService.createModelEvaluation(evaluationResult["loss"], evaluationResult["confusion_matrix"], globalModelInfoService=globalModelInfoService)
-        await globalModelInfoService.updateModelInfo(GlobalModelInfoModel(
-            id="",
-            model_name="EfficientNetB0",
-            model_version=str(globalModelnfo["model_version"]),
-            accuracy=str(evaluationResult["accuracy"]),
-            f1_score=str(evaluationResult.get("f1_score", 0)),
-            error_rate=str(evaluationResult.get("error_rate", 0)),
-            last_updated=str(evaluationResult["timestamp"] )
-        ))
-        response.status_code = status.HTTP_200_OK if evaluationResult else status.HTTP_500_INTERNAL_SERVER_ERROR
+
+        async def _run_evaluation(update_progress):
+            update_progress(10, "Loading test dataset & preparing evaluation...")
+            evaluationResult = await run_in_threadpool(lambda: globalModel.evaluateModel(progress_callback=update_progress))
+            if not evaluationResult:
+                raise RuntimeError("Gagal melakukan evaluasi model di server.")
+            update_progress(75, "Saving evaluation metrics & confusion matrix...")
+            globalModelnfo = await globalModelInfoService.getModelInfo()
+            await modelEvaluationService.createModelEvaluation(
+                evaluationResult["loss"],
+                evaluationResult["confusion_matrix"],
+                globalModelInfoService=globalModelInfoService,
+            )
+            await globalModelInfoService.updateModelInfo(GlobalModelInfoModel(
+                id="",
+                model_name="EfficientNetB0",
+                model_version=str(globalModelnfo["model_version"]),
+                accuracy=str(evaluationResult["accuracy"]),
+                f1_score=str(evaluationResult.get("f1_score", 0)),
+                error_rate=str(evaluationResult.get("error_rate", 0)),
+                last_updated=str(evaluationResult["timestamp"]),
+            ))
+            return {
+                "accuracy": evaluationResult.get("accuracy"),
+                "loss": evaluationResult.get("loss"),
+                "f1_score": evaluationResult.get("f1_score"),
+            }
+
+        job_info = job_manager.start_job("EVALUATION", _run_evaluation)
+        response.status_code = status.HTTP_202_ACCEPTED
         return ResponseBody(
             status=response.status_code,
-            message="Berhasil melakukan evaluasi model" if evaluationResult else "Gagal melakukan evaluasi model di server."
+            message=job_info["message"],
+            data=job_info,
         )
     
     @staticmethod
