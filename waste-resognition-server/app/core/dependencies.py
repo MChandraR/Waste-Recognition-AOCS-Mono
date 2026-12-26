@@ -18,6 +18,8 @@ from app.services.S3_service import S3Service
 from app.services.ClassifierParamService import ClassifierParamService
 from app.repositories.AOCSRoundRepository import AOCSRoundRepository
 from app.services.AOCSService import AOCSService
+from app.repositories.MobileLogRepository import MobileLogRepository
+from app.services.MobileLogService import MobileLogService
 
 def getMongoDBService(request: Request) -> MongoDBService:
     return request.app.state.mongo_service
@@ -74,3 +76,8 @@ def getAOCSService(request: Request) -> AOCSService:
     mongo_service = getMongoDBService(request)
     aocs_repository = AOCSRoundRepository(mongoDBService=mongo_service)
     return AOCSService(aocs_round_repository=aocs_repository)
+
+def getMobileLogService(request: Request) -> MobileLogService:
+    mongo_service = getMongoDBService(request)
+    mobile_log_repository = MobileLogRepository(mongoDBService=mongo_service)
+    return MobileLogService(mobile_log_repository=mobile_log_repository)

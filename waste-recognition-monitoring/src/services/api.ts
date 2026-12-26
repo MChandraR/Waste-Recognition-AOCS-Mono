@@ -29,6 +29,23 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     : json) as T;
 }
 
+export interface MobileLogItem {
+  _id: string;
+  log_type: 'CRASH' | 'ERROR';
+  message: string;
+  stack_trace?: string | null;
+  device_info?: Record<string, unknown>;
+  app_version?: string | null;
+  user_id?: string | null;
+  screen?: string | null;
+  client_timestamp?: number;
+  created_at: number;
+}
+
+export async function fetchMobileLogs(limit = 100): Promise<MobileLogItem[]> {
+  return request<MobileLogItem[]>(`/api/logs/mobile?limit=${limit}`);
+}
+
 export interface AOCSClientStat {
   user_id?: string;
   client_id?: string;

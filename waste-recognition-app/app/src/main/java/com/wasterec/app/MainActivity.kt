@@ -53,6 +53,7 @@ import com.wasterec.app.manager.DatasetManager
 import com.wasterec.app.model.Destination
 import com.wasterec.app.model.TrainingModel
 import com.wasterec.app.model.domain.TrainingData
+import com.wasterec.app.utils.CrashErrorHandler
 import com.wasterec.app.utils.DirichletSampler
 import com.wasterec.app.utils.format
 
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
     @RequiresApi(Build.VERSION_CODES.O)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashErrorHandler.install(applicationContext)
         enableEdgeToEdge()
 
         val handler = Handler(Looper.getMainLooper())
