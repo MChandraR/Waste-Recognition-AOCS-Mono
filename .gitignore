@@ -26,3 +26,4 @@ waste-recognition-app/local.properties
 .agents
 .context
 context
+backups/
