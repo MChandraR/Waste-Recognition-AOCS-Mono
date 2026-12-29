@@ -29,7 +29,6 @@ services:
       - path: ./waste-resognition-server/.env
         required: false
     environment:
-      MONGO_URI: mongodb://mongodb:27017
       MONGO_DB_NAME: ${MONGO_DB_NAME:-waste_recognition}
       ENABLE_AOCS: ${ENABLE_AOCS:-true}
       AOCS_EXPECTED_BATCH_SIZE: ${AOCS_EXPECTED_BATCH_SIZE:-2}
