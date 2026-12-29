@@ -21,10 +21,16 @@ import {
   type AOCSClientStat,
   type AOCSConfig,
   type AOCSRoundResponse,
+  type BackgroundJobInfo,
+  fetchActiveJobs,
+  fetchJobStatus,
+  updateAocsRoundName,
   type GlobalModelInfo,
   type ModelEvaluationItem,
 } from './services/api';
 import UserManagement from './components/UserManagement';
+import MobileLogs from './components/MobileLogs';
+import AOCSHistory from './components/AOCSHistory';
 
 function extractClients(roundData: AOCSRoundResponse | null): AOCSClientStat[] {
   if (!roundData) return [];
@@ -60,7 +66,13 @@ export default function App() {
   const [hasToken, setHasToken] = useState<boolean>(
     Boolean(localStorage.getItem('aocs_token')),
   );
-  const [activeTab, setActiveTab] = useState<'monitoring' | 'users'>('monitoring');
+  const [activeTab, setActiveTab] = useState<'monitoring' | 'users' | 'logs' | 'history'>('monitoring');
+  const [trackedJob, setTrackedJob] = useState<BackgroundJobInfo | null>(null);
+  const [activeLabelInfo, setActiveLabelInfo] = useState<string | null>(null);
+  const [currentRoundNameInput, setCurrentRoundNameInput] = useState('');
+  const [renamingCurrentRound, setRenamingCurrentRound] = useState(false);
+
+  const WASTE_CLASS_LABELS = ['Plastik', 'Kertas', 'Kaca', 'Logam', 'Kardus', 'Lainnya'];
   const [selectedClientDetail, setSelectedClientDetail] =
     useState<AOCSClientStat | null>(null);
   const [removingParticipantId, setRemovingParticipantId] = useState<string | null>(null);
@@ -168,9 +180,24 @@ export default function App() {
     setError(null);
     setNotice(null);
     try {
-      await api.triggerAggregation();
-      setNotice('Global model aggregation & weight update triggered.');
-      await fetchAll();
+      const res = (await api.triggerAggregation()) as unknown as BackgroundJobInfo;
+      if (res?.job_id) {
+        setTrackedJob({
+          job_id: res.job_id,
+          job_type: 'AGGREGATION',
+          status: 'running',
+          progress_percent: 0,
+          current_step: res.already_running ? 'Resuming active aggregation job...' : 'Aggregation started...',
+        });
+        setNotice(
+          res.already_running
+            ? `Aggregation already running (Job ID: ${res.job_id})`
+            : `Aggregation started (Job ID: ${res.job_id})`
+        );
+      } else {
+        setNotice('Global model aggregation & weight update triggered.');
+        await fetchAll();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to trigger aggregation');
     } finally {
@@ -183,26 +210,60 @@ export default function App() {
     setError(null);
     setNotice(null);
     try {
-      const res = await api.evaluateModel();
-      const acc =
-        typeof res?.accuracy === 'number'
-          ? `Accuracy: ${(res.accuracy * 100).toFixed(2)}%`
-          : '';
-      const loss =
-        typeof res?.loss === 'number' ? `Loss: ${res.loss.toFixed(4)}` : '';
-      const summary = [acc, loss].filter(Boolean).join(' · ');
-      setNotice(
-        summary
-          ? `Model evaluation completed (${summary}).`
-          : 'Model evaluation completed on server.',
-      );
-      await fetchAll();
+      const res = (await api.evaluateModel()) as unknown as BackgroundJobInfo;
+      if (res?.job_id) {
+        setTrackedJob({
+          job_id: res.job_id,
+          job_type: 'EVALUATION',
+          status: 'running',
+          progress_percent: 0,
+          current_step: res.already_running ? 'Resuming active evaluation job...' : 'Evaluation started...',
+        });
+        setNotice(
+          res.already_running
+            ? `Evaluation already running (Job ID: ${res.job_id})`
+            : `Evaluation started (Job ID: ${res.job_id})`
+        );
+      } else {
+        setNotice('Model evaluation completed on server.');
+        await fetchAll();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to evaluate model');
     } finally {
       setActionLoading(null);
     }
   };
+
+  useEffect(() => {
+    if (!hasToken) return;
+    fetchActiveJobs()
+      .then((jobs) => {
+        if (Array.isArray(jobs) && jobs.length > 0) {
+          setTrackedJob(jobs[0]);
+        }
+      })
+      .catch(() => {});
+  }, [hasToken]);
+
+  useEffect(() => {
+    if (!trackedJob || trackedJob.status !== 'running') return;
+    const timer = window.setInterval(async () => {
+      try {
+        const latest = await fetchJobStatus(trackedJob.job_id);
+        setTrackedJob(latest);
+        if (latest.status === 'completed') {
+          setNotice(`${latest.job_type} job (${latest.job_id}) completed.`);
+          await fetchAll();
+        } else if (latest.status === 'failed') {
+          setError(`${latest.job_type} job failed: ${latest.error || 'Unknown error'}`);
+        }
+      } catch {
+        // ignore transient polling errors
+      }
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [trackedJob?.job_id, trackedJob?.status, fetchAll]);
 
   const handleResetRound = async () => {
     if (
@@ -335,6 +396,30 @@ export default function App() {
               <Users className="h-3.5 w-3.5" />
               User Management
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('logs')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition ${
+                activeTab === 'logs'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Activity className="h-3.5 w-3.5" />
+              Error Logs
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('history')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition ${
+                activeTab === 'history'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              AOCS History
+            </button>
           </nav>
 
           <div className="flex items-center gap-2">
@@ -415,9 +500,34 @@ export default function App() {
 
         {activeTab === 'users' ? (
           <UserManagement hasToken={hasToken} />
+        ) : activeTab === 'logs' ? (
+          <MobileLogs />
+        ) : activeTab === 'history' ? (
+          <AOCSHistory />
         ) : (
           <>
         {/* Alerts */}
+        {trackedJob && trackedJob.status === 'running' && (
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-medium">
+                {trackedJob.job_type} Job Running ({trackedJob.progress_percent ?? 0}%)
+                {trackedJob.current_step ? ` — ${trackedJob.current_step}` : ''}
+              </div>
+              <div className="text-xs text-indigo-700">
+                {typeof trackedJob.estimated_remaining_seconds === 'number'
+                  ? `Est. remaining: ~${Math.ceil(trackedJob.estimated_remaining_seconds)}s`
+                  : 'Estimating time...'}
+              </div>
+            </div>
+            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-indigo-200">
+              <div
+                className="h-full bg-indigo-600 transition-all duration-300"
+                style={{ width: `${Math.min(100, Math.max(0, trackedJob.progress_percent ?? 0))}%` }}
+              />
+            </div>
+          </div>
+        )}
         {error && (
           <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
             {error}
@@ -604,6 +714,48 @@ export default function App() {
                 Trigger AOCS client sampling or aggregate weights from selected clients.
               </p>
 
+              {(roundData?._id || roundData?.round_id) && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const rid = String(roundData?._id || roundData?.round_id || '');
+                    const trimmed = currentRoundNameInput.trim();
+                    if (!rid || !trimmed) return;
+                    setRenamingCurrentRound(true);
+                    setError(null);
+                    try {
+                      await updateAocsRoundName(rid, trimmed);
+                      setNotice(`Round renamed to "${trimmed}".`);
+                      await fetchAll();
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : 'Failed to rename round');
+                    } finally {
+                      setRenamingCurrentRound(false);
+                    }
+                  }}
+                  className="mt-3 flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={currentRoundNameInput}
+                    onChange={(e) => setCurrentRoundNameInput(e.target.value)}
+                    placeholder={
+                      typeof roundData?.round_name === 'string' && roundData.round_name.trim()
+                        ? roundData.round_name
+                        : 'Nama ronde AOCS saat ini...'
+                    }
+                    className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 focus:border-emerald-500 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={renamingCurrentRound || !currentRoundNameInput.trim()}
+                    className="shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    {renamingCurrentRound ? 'Saving...' : 'Rename'}
+                  </button>
+                </form>
+              )}
+
               <div className="mt-4 space-y-2.5">
                 <button
                   onClick={handleTriggerSelection}
@@ -716,6 +868,8 @@ export default function App() {
                   </div>
                 </div>
 
+                {false && (
+                  <>
                 <label className="flex items-center gap-2 text-xs text-slate-700">
                   <input
                     type="checkbox"
@@ -762,6 +916,8 @@ export default function App() {
                     </span>
                   </span>
                 </label>
+                  </>
+                )}
 
                 <button
                   type="submit"
@@ -1037,7 +1193,26 @@ export default function App() {
                         {activeEval.accuracy.map((accVal, idx) => (
                           <tr key={idx} className="hover:bg-slate-50/60">
                             <td className="px-3 py-2 font-sans font-medium text-slate-700">
-                              Class {idx}
+                              <div className="relative inline-flex items-center gap-1.5">
+                                <span>Class {idx}</span>
+                                <button
+                                  type="button"
+                                  title={WASTE_CLASS_LABELS[idx] ?? `Class ${idx}`}
+                                  onClick={() =>
+                                    setActiveLabelInfo(
+                                      activeLabelInfo === `pc-${idx}` ? null : `pc-${idx}`
+                                    )
+                                  }
+                                  className="text-slate-400 hover:text-slate-700"
+                                >
+                                  <Info className="h-3.5 w-3.5" />
+                                </button>
+                                {activeLabelInfo === `pc-${idx}` && (
+                                  <span className="absolute left-full top-1/2 z-20 ml-1.5 -translate-y-1/2 whitespace-nowrap rounded bg-slate-800 px-2 py-0.5 text-[11px] font-normal text-white shadow-sm">
+                                    {WASTE_CLASS_LABELS[idx] ?? `Class ${idx}`}
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             <td className="px-3 py-2">
                               <div className="flex items-center gap-2">
@@ -1076,7 +1251,26 @@ export default function App() {
                           <th className="p-1 text-slate-400">A \ P</th>
                           {activeEval.confusion_matrix[0]?.map((_, cIdx) => (
                             <th key={cIdx} className="p-1 font-sans text-slate-500">
-                              C{cIdx}
+                              <div className="relative inline-flex items-center justify-center gap-0.5">
+                                <span>C{cIdx}</span>
+                                <button
+                                  type="button"
+                                  title={WASTE_CLASS_LABELS[cIdx] ?? `Class ${cIdx}`}
+                                  onClick={() =>
+                                    setActiveLabelInfo(
+                                      activeLabelInfo === `cm-col-${cIdx}` ? null : `cm-col-${cIdx}`
+                                    )
+                                  }
+                                  className="text-slate-400 hover:text-slate-700"
+                                >
+                                  <Info className="h-3 w-3" />
+                                </button>
+                                {activeLabelInfo === `cm-col-${cIdx}` && (
+                                  <span className="absolute bottom-full left-1/2 z-20 mb-1 -translate-x-1/2 whitespace-nowrap rounded bg-slate-800 px-2 py-0.5 text-[11px] font-normal text-white shadow-sm">
+                                    {WASTE_CLASS_LABELS[cIdx] ?? `Class ${cIdx}`}
+                                  </span>
+                                )}
+                              </div>
                             </th>
                           ))}
                         </tr>
@@ -1085,7 +1279,26 @@ export default function App() {
                         {activeEval.confusion_matrix.map((row, rIdx) => (
                           <tr key={rIdx}>
                             <td className="p-1 font-sans font-medium text-slate-500">
-                              C{rIdx}
+                              <div className="relative inline-flex items-center justify-center gap-0.5">
+                                <span>C{rIdx}</span>
+                                <button
+                                  type="button"
+                                  title={WASTE_CLASS_LABELS[rIdx] ?? `Class ${rIdx}`}
+                                  onClick={() =>
+                                    setActiveLabelInfo(
+                                      activeLabelInfo === `cm-row-${rIdx}` ? null : `cm-row-${rIdx}`
+                                    )
+                                  }
+                                  className="text-slate-400 hover:text-slate-700"
+                                >
+                                  <Info className="h-3 w-3" />
+                                </button>
+                                {activeLabelInfo === `cm-row-${rIdx}` && (
+                                  <span className="absolute left-full top-1/2 z-20 ml-1 -translate-y-1/2 whitespace-nowrap rounded bg-slate-800 px-2 py-0.5 text-[11px] font-normal text-white shadow-sm">
+                                    {WASTE_CLASS_LABELS[rIdx] ?? `Class ${rIdx}`}
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             {row.map((cell, cIdx) => {
                               const intensity = cell / maxCm;

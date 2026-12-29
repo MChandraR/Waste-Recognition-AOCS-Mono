@@ -41,6 +41,50 @@ class AOCSRoundRepository:
     def update_round(self, round_id: ObjectId, update_fields: dict):
         return self.database.update_one({"_id": round_id}, {"$set": update_fields})
 
+    def update_round_name(self, round_id: str, round_name: str) -> Optional[dict]:
+        if not round_id or not ObjectId.is_valid(round_id):
+            return None
+        oid = ObjectId(round_id)
+        self.database.update_one({"_id": oid}, {"$set": {"round_name": round_name}})
+        return self.database.find_one({"_id": oid})
+
+    def list_rounds(self, search: Optional[str] = None, limit: int = 50) -> list[dict]:
+        query = {}
+        if search and search.strip():
+            query["round_name"] = {"$regex": search.strip(), "$options": "i"}
+        cursor = self.database.find(query).sort("created_at", -1).limit(max(1, min(limit, 200)))
+        rounds = []
+        for doc in cursor:
+            doc["_id"] = str(doc["_id"])
+            rounds.append(doc)
+        return rounds
+
+    def get_round_details(self, round_id: str) -> Optional[dict]:
+        round_doc = self.get_by_id(round_id)
+        if not round_doc:
+            return None
+        round_doc["_id"] = str(round_doc["_id"])
+        db = self.database.database
+        rel_query = {"$or": [{"aocs_round_id": round_id}, {"round_id": round_id}]}
+
+        def _serialize(cursor):
+            items = []
+            for item in cursor:
+                item["_id"] = str(item["_id"])
+                items.append(item)
+            return items
+
+        training_sessions = _serialize(db["training_sessions"].find(rel_query).sort("created_at", -1).limit(100))
+        global_weights = _serialize(db["global_weights"].find(rel_query).sort("created_at", -1).limit(50))
+        model_evaluations = _serialize(db["model_evaluation"].find(rel_query).sort("created_at", -1).limit(50))
+
+        return {
+            "round": round_doc,
+            "training_sessions": training_sessions,
+            "global_weights": global_weights,
+            "model_evaluations": model_evaluations,
+        }
+
     def upsert_participant(self, round_id: ObjectId, participant: dict):
         # Replace existing participant entry for the same user_id, or append if new
         existing = self.database.find_one(

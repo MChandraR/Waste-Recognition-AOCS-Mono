@@ -226,9 +226,13 @@ class GlobalModel():
         return None
 
 
-    def evaluateModel(self):
+    def evaluateModel(self, progress_callback=None):
         self.model.eval()
         dataloader = dataset_loader("dataset", batch_size=32, img_size=224, shuffle=True, mode="test")[0]["test"]
+        try:
+            total_batches = len(dataloader)
+        except TypeError:
+            total_batches = 0
         loss_fn = nn.CrossEntropyLoss()
         
         device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
@@ -249,6 +253,9 @@ class GlobalModel():
             for data, target in dataloader:
                 count += 1
                 print(f"Evaluating batch {count}...")
+                if progress_callback and total_batches > 0:
+                    pct = 15 + int((count / total_batches) * 70)
+                    progress_callback(pct, f"Evaluating batch {count}/{total_batches}...")
                 data = data.to(device)
                 target = target.to(device)
                 

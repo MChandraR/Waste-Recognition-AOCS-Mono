@@ -181,8 +181,8 @@ fun ImportDatasetView(
 
             MyButton(
                 modifier = Modifier.padding(10.dp).fillMaxWidth(),
-                enabled = !isImporting && (((importDatasetViewModel?.trainignDataset?.size
-                    ?: 0) >= 100 && (importDatasetViewModel?.isClassCountMeetRequirement?.value
+                enabled = !isImporting //&& (((importDatasetViewModel?.trainignDataset?.size ?: 0) >= 100
+                        && (( (importDatasetViewModel?.isClassCountMeetRequirement?.value
                     ?: true)) || false),
                 onClick = {
                     importDatasetViewModel?.navHostController?.navigate(Destination.Annotate)

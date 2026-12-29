@@ -157,6 +157,58 @@ class AOCSController:
         )
 
     @staticmethod
+    async def list_rounds(
+        response: Response,
+        aocs_service: AOCSService,
+        search: Optional[str] = None,
+        limit: int = 50,
+        auth: HTTPAuthorizationCredentials = None,
+    ):
+        verify_jwt_access_token(auth, adminonly=False)
+        rounds = await aocs_service.list_rounds(search=search, limit=limit)
+        response.status_code = status.HTTP_200_OK
+        return {
+            "status": 200,
+            "count": len(rounds),
+            "data": rounds,
+        }
+
+    @staticmethod
+    async def get_round_details(
+        response: Response,
+        round_id: str,
+        aocs_service: AOCSService,
+        auth: HTTPAuthorizationCredentials = None,
+    ):
+        verify_jwt_access_token(auth, adminonly=False)
+        details = await aocs_service.get_round_details(round_id)
+        if not details:
+            response.status_code = status.HTTP_404_NOT_FOUND
+            return {"status": 404, "message": f"Round '{round_id}' not found"}
+        response.status_code = status.HTTP_200_OK
+        return {"status": 200, "data": details}
+
+    @staticmethod
+    async def rename_round(
+        response: Response,
+        round_id: str,
+        round_name: str,
+        aocs_service: AOCSService,
+        auth: HTTPAuthorizationCredentials = None,
+    ):
+        verify_jwt_access_token(auth, adminonly=True)
+        try:
+            updated = await aocs_service.rename_round(round_id, round_name)
+        except ValueError as exc:
+            response.status_code = status.HTTP_400_BAD_REQUEST
+            return {"status": 400, "message": str(exc)}
+        if not updated:
+            response.status_code = status.HTTP_404_NOT_FOUND
+            return {"status": 404, "message": f"Round '{round_id}' not found"}
+        response.status_code = status.HTTP_200_OK
+        return {"status": 200, "message": "Round name updated", "data": updated}
+
+    @staticmethod
     async def get_config(
         response: Response,
         aocs_service: AOCSService,

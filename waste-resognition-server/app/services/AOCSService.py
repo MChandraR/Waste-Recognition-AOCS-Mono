@@ -91,6 +91,21 @@ class AOCSService:
     # Configuration Management
     # ------------------------------------------------------------------
 
+    async def list_rounds(self, search: Optional[str] = None, limit: int = 50) -> list[dict]:
+        return self.repository.list_rounds(search=search, limit=limit)
+
+    async def get_round_details(self, round_id: str) -> Optional[dict]:
+        return self.repository.get_round_details(round_id)
+
+    async def rename_round(self, round_id: str, round_name: str) -> Optional[dict]:
+        clean_name = round_name.strip()
+        if not clean_name:
+            raise ValueError("Round name cannot be empty")
+        updated = self.repository.update_round_name(round_id, clean_name)
+        if updated:
+            updated["_id"] = str(updated["_id"])
+        return updated
+
     def get_config(self) -> dict:
         stored = self.repository.get_config()
         if stored:

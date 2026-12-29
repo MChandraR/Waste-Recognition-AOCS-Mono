@@ -29,6 +29,72 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     : json) as T;
 }
 
+export async function fetchAocsRounds(search = '', limit = 50): Promise<AOCSRoundResponse[]> {
+  const params = new URLSearchParams();
+  if (search.trim()) params.set('search', search.trim());
+  params.set('limit', String(limit));
+  return request<AOCSRoundResponse[]>(`/api/aocs/rounds?${params.toString()}`);
+}
+
+export interface AOCSRoundDetails {
+  round: AOCSRoundResponse;
+  training_sessions: Record<string, unknown>[];
+  global_weights: Record<string, unknown>[];
+  model_evaluations: Record<string, unknown>[];
+}
+
+export async function fetchAocsRoundDetails(roundId: string): Promise<AOCSRoundDetails> {
+  return request<AOCSRoundDetails>(`/api/aocs/round/${encodeURIComponent(roundId)}/details`);
+}
+
+export async function updateAocsRoundName(
+  roundId: string,
+  roundName: string
+): Promise<AOCSRoundResponse> {
+  return request<AOCSRoundResponse>(`/api/aocs/round/${encodeURIComponent(roundId)}/name`, {
+    method: 'PUT',
+    body: JSON.stringify({ round_name: roundName }),
+  });
+}
+
+export interface BackgroundJobInfo {
+  job_id: string;
+  job_type: 'AGGREGATION' | 'EVALUATION';
+  status: 'running' | 'completed' | 'failed';
+  progress_percent?: number;
+  current_step?: string;
+  estimated_remaining_seconds?: number | null;
+  already_running?: boolean;
+  message?: string;
+  result?: Record<string, unknown> | null;
+  error?: string | null;
+}
+
+export async function fetchJobStatus(jobId: string): Promise<BackgroundJobInfo> {
+  return request<BackgroundJobInfo>(`/api/jobs/${jobId}`);
+}
+
+export async function fetchActiveJobs(): Promise<BackgroundJobInfo[]> {
+  return request<BackgroundJobInfo[]>('/api/jobs/active');
+}
+
+export interface MobileLogItem {
+  _id: string;
+  log_type: 'CRASH' | 'ERROR';
+  message: string;
+  stack_trace?: string | null;
+  device_info?: Record<string, unknown>;
+  app_version?: string | null;
+  user_id?: string | null;
+  screen?: string | null;
+  client_timestamp?: number;
+  created_at: number;
+}
+
+export async function fetchMobileLogs(limit = 100): Promise<MobileLogItem[]> {
+  return request<MobileLogItem[]>(`/api/logs/mobile?limit=${limit}`);
+}
+
 export interface AOCSClientStat {
   user_id?: string;
   client_id?: string;

@@ -11,3 +11,4 @@ class ModelEvaluation(BaseModel):
     confusion_matrix : list[list[float]]
     model_version : Optional[str] = None
     created_at : Optional[int] = None
+    aocs_round_id : Optional[str] = None
