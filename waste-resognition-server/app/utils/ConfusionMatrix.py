@@ -2,8 +2,9 @@ class ConfusionMatrix:
     def __init__(self, confusionMatrix : list[list[float]]):
         data_count = sum([sum(x) for x in confusionMatrix])
         self.tp = [ confusionMatrix[x][x] for x in range(len(confusionMatrix))]
-        self.fp = [ sum(val)-val[idx] for idx,val in enumerate(confusionMatrix)]
-        self.fn = [ sum(row)-row[idx] for idx, row in enumerate(zip(*confusionMatrix)) ]
+        # Rows are actual labels, columns are predicted labels (sklearn convention)
+        self.fn = [ sum(row)-row[idx] for idx, row in enumerate(confusionMatrix)]
+        self.fp = [ sum(col)-col[idx] for idx, col in enumerate(zip(*confusionMatrix)) ]
         self.tn = [ data_count-self.tp[x]-self.fp[x]-self.fn[x] for x in range(len(confusionMatrix)) ]
 
         print((self.tp, self.fp))

@@ -995,13 +995,47 @@ export default function App() {
               }
               return total > 0 ? correct / total : fallback ? avg(fallback) : 0;
             };
+            const computePrecisionRecall = (
+              cm?: number[][],
+              fallbackPrec?: number[],
+              fallbackRec?: number[],
+            ) => {
+              if (!Array.isArray(cm) || cm.length === 0) {
+                return {
+                  precision: fallbackPrec ?? [],
+                  recall: fallbackRec ?? [],
+                };
+              }
+              const n = cm.length;
+              const precision: number[] = [];
+              const recall: number[] = [];
+              for (let i = 0; i < n; i++) {
+                const tp = Number(cm[i]?.[i]) || 0;
+                const rowSum = (cm[i] || []).reduce((acc, v) => acc + (Number(v) || 0), 0);
+                let colSum = 0;
+                for (let r = 0; r < n; r++) {
+                  colSum += Number(cm[r]?.[i]) || 0;
+                }
+                const fn = rowSum - tp;
+                const fp = colSum - tp;
+                precision.push(tp + fp > 0 ? tp / (tp + fp) : 0);
+                recall.push(tp + fn > 0 ? tp / (tp + fn) : 0);
+              }
+              return { precision, recall };
+            };
             const overallAcc = computeOverallAccuracy(
               activeEval.confusion_matrix,
               activeEval.accuracy,
             );
+            const { precision: perClassPrecision, recall: perClassRecall } =
+              computePrecisionRecall(
+                activeEval.confusion_matrix,
+                activeEval.precision,
+                activeEval.recall,
+              );
             const macroF1 = avg(activeEval.f1_score);
-            const macroPrec = avg(activeEval.precision);
-            const macroRec = avg(activeEval.recall);
+            const macroPrec = avg(perClassPrecision);
+            const macroRec = avg(perClassRecall);
 
             const maxCm = Math.max(
               1,
@@ -1226,10 +1260,10 @@ export default function App() {
                               </div>
                             </td>
                             <td className="px-3 py-2">
-                              {((activeEval.precision[idx] ?? 0) * 100).toFixed(1)}%
+                              {((perClassPrecision[idx] ?? 0) * 100).toFixed(1)}%
                             </td>
                             <td className="px-3 py-2">
-                              {((activeEval.recall[idx] ?? 0) * 100).toFixed(1)}%
+                              {((perClassRecall[idx] ?? 0) * 100).toFixed(1)}%
                             </td>
                             <td className="px-3 py-2">
                               {((activeEval.f1_score[idx] ?? 0) * 100).toFixed(1)}%
